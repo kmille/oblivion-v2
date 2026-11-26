@@ -1,56 +1,47 @@
 package oblivion.v2
 
+import android.content.Context
 import android.os.Bundle
-import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
 import dagger.hilt.android.AndroidEntryPoint
 import oblivion.v2.core.auth.BiometricAuthState
-import oblivion.v2.core.guard.GuardRevocationDetector
+import oblivion.v2.core.locale.LocaleHelper
 import oblivion.v2.ui.auth.BiometricGate
 import oblivion.v2.ui.nav.AppNavHost
 import oblivion.v2.ui.theme.OblivionTheme
 import javax.inject.Inject
 
 /**
- * Activity unique de l'application (architecture single-activity).
+ * The app's only activity (single-activity architecture): a Compose NavHost
+ * with Dashboard, Guard, Dead Man's Switch, Scheduled Wipe.
  *
- * Héberge un NavHost Compose qui route entre les écrans :
- *  - Dashboard (accueil)
- *  - Guard / Garde-clefs (lockscreen triggers)
- *  - Wipe Test (diagnostics)
+ * Security:
+ *  - [BiometricGate]: the whole UI sits behind a biometric / device-credential
+ *    prompt with a 1-minute inactivity timeout.
+ *  - Screenshots and screen mirroring (e.g. scrcpy) are deliberately ALLOWED, for
+ *    demos. The window is not FLAG_SECURE, so the app-switcher preview shows the
+ *    screen too. To forbid capture again, set FLAG_SECURE in onCreate.
  *
- * Sécurité :
- *  - FLAG_SECURE : empêche screenshots et enregistrements d'écran (un
- *    attaquant ne peut pas capturer les PIN configurés ou autres données
- *    sensibles affichées à l'écran).
- *  - [GuardRevocationDetector] : à chaque `onResume`, on vérifie que le
- *    GuardAccessibilityService n'a pas été désactivé hors de l'app. Si
- *    c'est le cas et que le garde était armé → wipe immédiat.
- *  - [BiometricGate] : tout l'écran est protégé par une authentification
- *    biométrique (empreinte / face / PIN système) avec timeout
- *    d'inactivité de 1 minute.
+ * Extends [FragmentActivity] (not ComponentActivity) because
+ * `androidx.biometric.BiometricPrompt` needs a Fragment internally.
  *
- * Extension de [FragmentActivity] (au lieu de ComponentActivity) : requise
- * par `androidx.biometric.BiometricPrompt` qui utilise un Fragment interne.
+ * Note: this activity deliberately does NOT check whether the accessibility
+ * service or the device admin were revoked, and never wipes because of it.
+ * The dashboard just shows a warning.
  */
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
-
-    @Inject lateinit var revocationDetector: GuardRevocationDetector
     @Inject lateinit var authState: BiometricAuthState
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrap(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Bloque screenshots et screen recording sur toutes les fenêtres.
-        window.setFlags(
-            WindowManager.LayoutParams.FLAG_SECURE,
-            WindowManager.LayoutParams.FLAG_SECURE,
-        )
-        // On invalide toujours l'auth au cold start : le process vient
-        // d'être créé, la dernière auth (s'il y en avait une) n'est plus
-        // valide. L'utilisateur doit refaire le prompt biométrique.
+
         authState.invalidate()
 
         enableEdgeToEdge()
@@ -65,18 +56,6 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Vérifie le timeout d'inactivité : si plus d'une minute s'est
-        // écoulée depuis la dernière activité, on invalide l'auth pour
-        // forcer un nouveau prompt biométrique.
         authState.checkStillValid()
-
-        // Détection de révocation du service d'accessibilité : si
-        // `masterEnabled == true` ET que le garde était armé ET que le
-        // service d'accessibilité n'est plus actif → wipe.  Si wipe
-        // est effectif, l'appareil est en train d'être effacé avant
-        // même qu'on ne revienne de cet appel.
-        runCatching {
-            revocationDetector.checkAndWipeIfRevoked(this)
-        }
     }
 }

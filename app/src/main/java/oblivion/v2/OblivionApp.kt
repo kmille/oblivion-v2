@@ -8,67 +8,86 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.HiltAndroidApp
 import dagger.hilt.components.SingletonComponent
-import oblivion.v2.core.deadman.DeadmanConfigStore
+import oblivion.v2.BuildConfig
 import oblivion.v2.core.deadman.DeadmanScheduler
-import oblivion.v2.core.log.SecLog
+import oblivion.v2.core.guard.GuardPolicy
+import oblivion.v2.core.log.DeviceState
+import oblivion.v2.core.log.Feature
+import oblivion.v2.core.log.OLog
+import oblivion.v2.core.scheduled.ScheduledWipeScheduler
+import oblivion.v2.core.scheduled.ScheduledWipeStore
 
 /**
- * Point d'entrée de l'application.
- *
- * L'annotation [HiltAndroidApp] génère le composant Hilt racine et
- * active l'injection de dépendances dans toute l'application.
- *
- * C'est la classe déclarée via `android:name=".OblivionApp"` dans le
- * manifeste.
- *
- * À la création on s'assure que les NotificationChannels nécessaires
- * existent (obligatoire sur Android 8+).
+ * Process start. This also runs when the system starts the app in the
+ * background (alarm, boot) -- including before the first unlock -- so nothing
+ * here may need credential-encrypted storage or the UI.
  */
 @HiltAndroidApp
 class OblivionApp : Application() {
-
     override fun onCreate() {
         super.onCreate()
-        createNotificationChannels()
-        reScheduleDeadmanIfEnabled()
+        OLog.init(this)
+        installCrashLogger()
+        OLog.event(
+            Feature.APP,
+            "App-Prozess gestartet · Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${DeviceState.describe(this)}",
+        )
+        removeObsoleteNotificationChannels()
+        syncTriggersWithSettings()
     }
 
     /**
-     * Au démarrage du process, si le Dead Man's Switch est activé on
-     * s'assure que la tâche périodique WorkManager est bien en place.
-     * WorkManager persiste la tâche côté système, donc ExistingPolicy.KEEP
-     * fait que cet appel est un no-op si elle est déjà planifiée.
+     * Debug builds: writes an app crash into the Oblivion log (with the top of the
+     * stack trace), so a tester can read it in "Test & Protokoll" without adb.
      */
-    private fun reScheduleDeadmanIfEnabled() {
-        try {
-            val entryPoint = EntryPointAccessors.fromApplication(
-                this,
-                AppEntryPoint::class.java,
-            )
-            val cfg = entryPoint.deadmanConfigStore().load()
-            if (cfg.enabled) {
-                DeadmanScheduler.schedule(this)
+    private fun installCrashLogger() {
+        if (!BuildConfig.DEBUG) return
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching {
+                val frames = error.stackTrace.take(6).joinToString(" ← ") { "${it.fileName}:${it.lineNumber}" }
+                OLog.error(
+                    Feature.APP,
+                    "ABSTURZ der App: ${error.javaClass.simpleName}: ${error.message} · $frames",
+                    error,
+                )
             }
+            previous?.uncaughtException(thread, error)
+        }
+    }
+
+    /**
+     * Belt and braces: whenever the process starts, make sure the timers are in
+     * line with the settings and that no old failed-attempts limit is left in the
+     * system. (Restart and app update are covered by the boot receivers; this
+     * catches the rest.) Overdue deadlines are NOT armed again here, see `armOverdue`.
+     */
+    private fun syncTriggersWithSettings() {
+        try {
+            val entryPoint = EntryPointAccessors.fromApplication(this, AppEntryPoint::class.java)
+            DeadmanScheduler.reschedule(this, reason = "App-Start", armOverdue = false)
+            ScheduledWipeScheduler.rearmFromStore(
+                this, entryPoint.scheduledWipeStore(), reason = "App-Start", armOverdue = false,
+            )
+            GuardPolicy.removeOldFailedAttemptsLimit(this)
         } catch (t: Throwable) {
-            SecLog.e("OblivionApp", "reScheduleDeadmanIfEnabled threw", t)
+            OLog.error(Feature.APP, "Auslöser konnten beim App-Start nicht abgeglichen werden", t)
         }
     }
 
     @EntryPoint
     @InstallIn(SingletonComponent::class)
     interface AppEntryPoint {
-        fun deadmanConfigStore(): DeadmanConfigStore
+        fun scheduledWipeStore(): ScheduledWipeStore
     }
 
-    private fun createNotificationChannels() {
+    /** Channels of removed features (USB kill, voice wipe); harmless if absent. */
+    private fun removeObsoleteNotificationChannels() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = getSystemService(NotificationManager::class.java) ?: return
-        // Nettoie les anciens channels USB/Voice (features retirées).
-        runCatching { nm.deleteNotificationChannel("oblivion.usb_kill") }
-        runCatching { nm.deleteNotificationChannel("oblivion.usb_kill.v2") }
-        runCatching { nm.deleteNotificationChannel("oblivion.usb_kill.v3") }
-        runCatching { nm.deleteNotificationChannel("oblivion.voice_kill.v1") }
+        listOf(
+            "oblivion.usb_kill", "oblivion.usb_kill.v2", "oblivion.usb_kill.v3",
+            "oblivion.usb_kill.v4", "oblivion.voice_kill.v1", "oblivion.voice_kill.v2",
+        ).forEach { runCatching { nm.deleteNotificationChannel(it) } }
     }
-
-    companion object
 }

@@ -6,29 +6,23 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 
-/**
- * ⚠️ FICHIER COPIÉ À L'IDENTIQUE depuis l'app originale qui fonctionne
- * (`me.lucky.oblivion.admin.DeviceAdminManager`).  Seul le package est
- * changé.  Aucune modification de la logique n'est autorisée ici : si le
- * wipe marche dans l'ancienne app, c'est parce que ces 3 lignes
- * `dpm?.wipeData(flags)` avec `WIPE_SILENTLY` sur Android 10+ fonctionnent
- * exactement ainsi.
- */
-class DeviceAdminManager(private val ctx: Context) {
-    private val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
-    private val deviceAdmin by lazy { ComponentName(ctx, DeviceAdminReceiver::class.java) }
+/** Thin wrapper around the device-admin part of [DevicePolicyManager]. */
+class DeviceAdminManager(private val context: Context) {
+    private val policyManager = context.getSystemService(DevicePolicyManager::class.java)
+    private val adminComponent by lazy { ComponentName(context, DeviceAdminReceiver::class.java) }
 
-    fun remove() = dpm?.removeActiveAdmin(deviceAdmin)
-    fun isActive() = dpm?.isAdminActive(deviceAdmin) ?: false
+    fun isActive(): Boolean = policyManager?.isAdminActive(adminComponent) ?: false
 
+    /** Erases the device. Only [oblivion.v2.core.wipe.WipeGateway] may call this. */
     fun wipeData() {
         var flags = 0
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-            flags = flags.or(DevicePolicyManager.WIPE_SILENTLY)
-        dpm?.wipeData(flags)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            flags = flags or DevicePolicyManager.WIPE_SILENTLY
+        }
+        policyManager?.wipeData(flags)
     }
 
-    fun makeRequestIntent() =
+    fun makeRequestIntent(): Intent =
         Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
-            .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, deviceAdmin)
+            .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
 }
