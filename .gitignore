@@ -53,6 +53,7 @@ SESSION_*.md
 *.scratch
 TODO.private.md
 NOTES.private.md
+TODO*
 
 # ─── Presentation assets generated during marketing prep ────────
 # (uncomment if you want to keep marketing assets out of the public repo)
@@ -63,3 +64,4 @@ oblivion_forum_post.md
 oblivion_telegram.md
 oblivion_presentation.html 
 oblivion_sales_image.png 
+
