@@ -5,7 +5,6 @@ plugins {
     id 'com.google.dagger.hilt.android'
 }
 
-// Charge les credentials du keystore depuis keystore.properties (non versionné).
 def keystorePropertiesFile = rootProject.file("keystore.properties")
 def keystoreProperties = new Properties()
 if (keystorePropertiesFile.exists()) {
@@ -19,14 +18,22 @@ android {
     defaultConfig {
         applicationId "oblivion.v2"
         minSdk 26
-        // ⚠️ targetSdk volontairement à 33 et non 34.
-        // Depuis Android 14 (API 34), DevicePolicyManager.wipeData() est
-        // bloqué pour les apps qui ciblent API 34+ et qui ne sont pas
-        // Device Owner / Profile Owner. Rester à 33 préserve la capacité
-        // de wipe pour un simple device admin (ce que l'ancienne app fait).
+
+        // DO NOT bump to 34+. Since Android 14, DevicePolicyManager.wipeData()
+        // is refused for apps that target API 34 and are not Device Owner or
+        // Profile Owner. Staying on 33 is what keeps the wipe working for a
+        // plain device admin, i.e. every trigger in this app.
         targetSdk 33
-        versionCode 1
-        versionName "0.1.0"
+
+        // The app version. Set by hand here, deliberately independent of git. It is shown
+        // at the bottom of the dashboard and written to the log at every app start.
+        //  - versionName: what people read.
+        //  - versionCode: a whole number that MUST grow with every release you install
+        //    over an older one (Android refuses to "update" to a lower number).
+        versionCode 4
+        //versionName "0.1.0"
+        //versionName "13.12.0"
+        versionName "13.12"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary true }
@@ -44,7 +51,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix ".debug"
-            versionNameSuffix "-debug"
+            versionNameSuffix ""
         }
         release {
             minifyEnabled true
@@ -61,6 +68,13 @@ android {
 
     kotlinOptions {
         jvmTarget = '17'
+    }
+
+    testOptions {
+        unitTests {
+            returnDefaultValues = true
+            all { testTask -> testTask.testLogging { exceptionFormat = 'full' } }
+        }
     }
 
     buildFeatures {
@@ -90,14 +104,12 @@ android {
 }
 
 dependencies {
-    // Core
     implementation 'androidx.core:core-ktx:1.12.0'
     implementation 'androidx.activity:activity-compose:1.8.2'
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.7.0'
     implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.7.0'
     implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0'
 
-    // Compose (BOM manages versions)
     implementation platform('androidx.compose:compose-bom:2024.02.00')
     implementation 'androidx.compose.ui:ui'
     implementation 'androidx.compose.ui:ui-graphics'
@@ -106,24 +118,16 @@ dependencies {
     implementation 'androidx.compose.material:material-icons-extended'
     debugImplementation 'androidx.compose.ui:ui-tooling'
 
-    // Navigation
     implementation 'androidx.navigation:navigation-compose:2.7.7'
 
-    // Hilt
     implementation 'com.google.dagger:hilt-android:2.50'
     kapt 'com.google.dagger:hilt-compiler:2.50'
     implementation 'androidx.hilt:hilt-navigation-compose:1.1.0'
 
-    // Security — EncryptedSharedPreferences (Tink/AES)
-    implementation 'androidx.security:security-crypto:1.1.0-alpha06'
 
-    // Biometric authentication — verrouille l'accès au Dashboard derrière
-    // empreinte / face unlock / PIN système avec timeout d'inactivité de 1 min.
     implementation 'androidx.biometric:biometric:1.1.0'
     implementation 'androidx.fragment:fragment-ktx:1.6.2'
 
-    // WorkManager — pour le Dead Man's Switch (tâche périodique qui vérifie
-    // l'échéance même app fermée).
     implementation 'androidx.work:work-runtime-ktx:2.9.0'
 
     // Tests

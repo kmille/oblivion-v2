@@ -2,23 +2,21 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Étape 1 : wipe core — Device Admin -->
     <uses-feature android:name="android.software.device_admin" android:required="false" />
 
-    <!-- Étape 2 (Garde-clefs) : AccessibilityService pour scruter le lockscreen -->
     <uses-permission android:name="android.permission.BIND_ACCESSIBILITY_SERVICE" />
 
+    <!-- Re-arm the timers after a reboot. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <!-- Biométrie optionnelle (Étape 7) : -->
-    <!-- <uses-permission android:name="android.permission.USE_BIOMETRIC" /> -->
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-
-    <!-- Wipe programmé : alarmes exactes requises pour des échéances longues -->
-    <!-- SCHEDULE_EXACT_ALARM : Android 12 (API 31) jusqu'à 13 (API 33) -->
+    <!-- Exact alarms for Dead Man's Switch and Scheduled Wipe. USE_EXACT_ALARM is
+         granted automatically on Android 13+, SCHEDULE_EXACT_ALARM covers Android 12. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <!-- USE_EXACT_ALARM : Android 13+ (API 33) pour apps calendrier/alarme/réveil -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+
+    <!-- Lets the user exempt Oblivion from battery optimisation, so the system
+         does not put it into the "restricted" standby bucket. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
         android:name=".OblivionApp"
@@ -43,11 +41,9 @@
         </activity>
 
         <!--
-          Étape 1 : Device Admin receiver.
-          ⚠️ Configuration identique à l'app originale qui fonctionne :
-            - permission BIND_DEVICE_ADMIN
-            - meta-data pointant vers res/xml/device_admin.xml (<wipe-data />)
-            - intent-filter DEVICE_ADMIN_ENABLED
+          Device admin: the permission that lets the triggers erase the phone.
+          Requires BIND_DEVICE_ADMIN and the policy list in res/xml/device_admin.xml.
+          Removing it does NOT wipe the phone; it only disables all triggers.
         -->
         <receiver
             android:name=".core.admin.DeviceAdminReceiver"
@@ -63,11 +59,8 @@
         </receiver>
 
         <!--
-          Étape 2 : AccessibilityService du Garde-clefs.
-            - permission BIND_ACCESSIBILITY_SERVICE requise par Android
-            - directBootAware : le service se réactive avant que
-              l'utilisateur ait déverrouillé après un reboot
-            - meta-data pointant vers xml/guard_accessibility_service.xml
+          directBootAware lets the guard come back before the first unlock after
+          a reboot, exactly the window in which a seized device is attacked.
         -->
         <service
             android:name=".core.guard.GuardAccessibilityService"
@@ -83,29 +76,19 @@
         </service>
 
         <!--
-          Étape 3 : redémarrage automatique du service après reboot.
-          LOCKED_BOOT_COMPLETED permet de réagir même avant le premier
-          déverrouillage utilisateur ; nécessite directBootAware si on
-          veut vraiment accéder aux prefs avant unlock (pas indispensable
-          pour cette étape — on redémarre aussi sur BOOT_COMPLETED).
+          Timed triggers. ALL of these are directBootAware: they must fire on a
+          phone that was restarted and never unlocked ("Before First Unlock").
+          Their settings live in device-protected storage (see SecurePrefs).
         -->
-        <!--
-          Wipe programmé : receiver déclenché par AlarmManager à l'heure
-          fixée par l'utilisateur.
-            - exported="false" : déclenchement interne uniquement
-        -->
+
+        <!-- Scheduled wipe: fired by AlarmManager at the chosen time. Internal only. -->
         <receiver
             android:name=".core.scheduled.ScheduledWipeReceiver"
             android:enabled="true"
             android:exported="false"
             android:directBootAware="true" />
 
-        <!--
-          Scheduled wipe: re-arms the alarm after a reboot (AlarmManager
-          loses its alarms on restart). directBootAware: must be able to
-          fire even if the device has never been unlocked since the last
-          reboot (the "confiscated, never unlocked" case).
-        -->
+        <!-- Scheduled wipe: re-arms the alarm after reboot / app update. -->
         <receiver
             android:name=".core.scheduled.ScheduledWipeBootReceiver"
             android:enabled="true"
@@ -114,23 +97,18 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 
-        <!--
-          Dead Man's Switch: safety net for the "reboot then never
-          unlocked again" case. The periodic WorkManager job
-          (DeadmanWorker) handles the normal case (device unlocked/in
-          use); it doesn't run during Direct Boot (a limitation of
-          WorkManager itself). These two receivers cover exactly that
-          gap, following the same pattern as Scheduled Wipe above.
-        -->
+        <!-- Dead man's switch: exact alarm at the deadline. Internal only. -->
         <receiver
-            android:name=".core.deadman.DeadmanAlarmReceiver"
+            android:name=".core.deadman.DeadmanReceiver"
             android:enabled="true"
             android:exported="false"
             android:directBootAware="true" />
 
+        <!-- Dead man's switch: re-arms the alarm after reboot / app update. -->
         <receiver
             android:name=".core.deadman.DeadmanBootReceiver"
             android:enabled="true"
@@ -139,6 +117,7 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 
