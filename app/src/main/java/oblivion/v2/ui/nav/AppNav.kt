@@ -7,17 +7,16 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import oblivion.v2.feature.dashboard.DashboardScreen
 import oblivion.v2.feature.deadman.DeadmanScreen
+import oblivion.v2.feature.debug.DebugScreen
 import oblivion.v2.feature.guard.GuardScreen
 import oblivion.v2.feature.scheduled.ScheduledWipeScreen
 
-/**
- * Destinations de navigation de l'app.
- */
 object Routes {
     const val DASHBOARD = "dashboard"
     const val GUARD = "guard"
     const val DEADMAN = "deadman"
     const val SCHEDULED = "scheduled"
+    const val DEBUG = "debug"
 }
 
 @Composable
@@ -33,6 +32,7 @@ fun AppNavHost(
                 onOpenGuard = { navController.navigate(Routes.GUARD) },
                 onOpenDeadman = { navController.navigate(Routes.DEADMAN) },
                 onOpenScheduled = { navController.navigate(Routes.SCHEDULED) },
+                onOpenDebug = { navController.navigate(Routes.DEBUG) },
             )
         }
         composable(Routes.GUARD) {
@@ -47,6 +47,11 @@ fun AppNavHost(
         }
         composable(Routes.SCHEDULED) {
             ScheduledWipeScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Routes.DEBUG) {
+            DebugScreen(
                 onBack = { navController.popBackStack() },
             )
         }

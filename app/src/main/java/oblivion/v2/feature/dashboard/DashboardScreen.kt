@@ -1,6 +1,9 @@
 package oblivion.v2.feature.dashboard
 
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -10,6 +13,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,11 +32,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.HourglassBottom
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,17 +52,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.foundation.Image
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -70,27 +70,29 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import oblivion.v2.BuildConfig
 import oblivion.v2.R
+import oblivion.v2.core.debug.DebugMode
+import oblivion.v2.core.locale.LocaleHelper
 import oblivion.v2.ui.theme.OblivionRed
-import oblivion.v2.ui.theme.OblivionRedDark
 import oblivion.v2.ui.theme.OblivionRedLight
 
-/**
- * Dashboard principal — style dark / hacking.
- */
 @Composable
 fun DashboardScreen(
     onOpenGuard: () -> Unit,
     onOpenDeadman: () -> Unit,
     onOpenScheduled: () -> Unit,
+    onOpenDebug: () -> Unit,
     vm: DashboardViewModel = hiltViewModel(),
 ) {
     val adminActive by vm.adminActive.collectAsStateWithLifecycle()
     val guardCfg by vm.guardConfig.collectAsStateWithLifecycle()
     val deadmanCfg by vm.deadmanConfig.collectAsStateWithLifecycle()
     val scheduledCfg by vm.scheduledConfig.collectAsStateWithLifecycle()
-    val showPasswordOk by vm.showPasswordOk.collectAsStateWithLifecycle()
     val pinPrivacyOk by vm.pinPrivacyOk.collectAsStateWithLifecycle()
+    val batteryOk by vm.batteryOk.collectAsStateWithLifecycle()
+    val exactAlarmOk by vm.exactAlarmOk.collectAsStateWithLifecycle()
+    val dryRun by vm.dryRun.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -102,9 +104,8 @@ fun DashboardScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Count active triggers
     val activeCount = listOf(
-        guardCfg.masterEnabled,
+        guardCfg.anythingActive,
         deadmanCfg.enabled,
         scheduledCfg.enabled,
     ).count { it }
@@ -118,38 +119,22 @@ fun DashboardScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                // Keep the last button clear of the system navigation bar (three buttons
+                // or gesture bar). Inside the scroll area, so it scrolls above the bar.
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(top = 48.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-
-            // ── Header : Logo + Title ──────────────────────────────────
             HeaderSection(activeCount = activeCount, totalCount = totalCount)
 
             Spacer(Modifier.height(28.dp))
 
-            // ── Admin Status ───────────────────────────────────────────
             AdminBanner(
                 active = adminActive,
                 onActivate = { ctx.startActivity(vm.requestAdminIntent()) },
             )
 
-            // ── System warnings ─────────────────────────────────────────
-            if (!showPasswordOk) {
-                Spacer(Modifier.height(10.dp))
-                SystemWarningBanner(
-                    message = stringResource(R.string.dash_warn_show_password),
-                    buttonLabel = stringResource(R.string.dash_warn_open_settings),
-                    onClick = {
-                        // Ouvre directement Paramètres > Sécurité (le plus proche)
-                        ctx.startActivity(
-                            Intent(Settings.ACTION_SECURITY_SETTINGS).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            }
-                        )
-                    },
-                )
-            }
             if (!pinPrivacyOk) {
                 Spacer(Modifier.height(10.dp))
                 SystemWarningBanner(
@@ -165,14 +150,37 @@ fun DashboardScreen(
                 )
             }
 
+            if (dryRun) {
+                Spacer(Modifier.height(10.dp))
+                SystemWarningBanner(
+                    message = stringResource(R.string.dash_warn_dry_run),
+                    buttonLabel = stringResource(R.string.dash_debug_open),
+                    onClick = onOpenDebug,
+                )
+            }
+            if (!batteryOk) {
+                Spacer(Modifier.height(10.dp))
+                SystemWarningBanner(
+                    message = stringResource(R.string.dash_warn_battery),
+                    buttonLabel = stringResource(R.string.dash_warn_battery_button),
+                    onClick = { requestBatteryExemption(ctx) },
+                )
+            }
+            if (!exactAlarmOk) {
+                Spacer(Modifier.height(10.dp))
+                SystemWarningBanner(
+                    message = stringResource(R.string.dash_warn_exact_alarm),
+                    buttonLabel = stringResource(R.string.dash_warn_open_settings),
+                    onClick = { requestExactAlarmPermission(ctx) },
+                )
+            }
+
             Spacer(Modifier.height(20.dp))
 
-            // ── Section title ──────────────────────────────────────────
             SectionHeader(text = stringResource(R.string.dash_section_triggers))
 
             Spacer(Modifier.height(12.dp))
 
-            // ── Trigger Cards ──────────────────────────────────────────
             TriggerCard(
                 icon = Icons.Filled.Lock,
                 title = stringResource(R.string.dash_guard_title),
@@ -219,13 +227,109 @@ fun DashboardScreen(
             )
 
             Spacer(Modifier.height(24.dp))
+
+            LanguageSection()
+
+            if (DebugMode.available) {
+                Spacer(Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = onOpenDebug,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.dash_debug_open),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            VersionLabel()
         }
     }
 }
 
-// ════════════════════════════════════════════════════════════════════
-// Header with animated pulse ring + app title
-// ════════════════════════════════════════════════════════════════════
+/** The installed version (set in app/build.gradle), small and quiet at the very bottom. */
+@Composable
+private fun VersionLabel() {
+    Text(
+        text = stringResource(R.string.dash_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+        fontFamily = FontFamily.Monospace,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** Language switch: each language is shown in its own name, so it is always findable. */
+@Composable
+private fun LanguageSection() {
+    val ctx = LocalContext.current
+    val current = LocaleHelper.current(ctx)
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = stringResource(R.string.dash_language),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontFamily = FontFamily.Monospace,
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LocaleHelper.SUPPORTED.forEach { (code, name) ->
+                val selected = code == current
+                OutlinedButton(
+                    onClick = { if (!selected) LocaleHelper.apply(ctx, code) },
+                    border = BorderStroke(
+                        if (selected) 2.dp else 1.dp,
+                        if (selected) OblivionRed else OblivionRed.copy(alpha = 0.3f),
+                    ),
+                    shape = RoundedCornerShape(8.dp),
+                ) {
+                    Text(
+                        text = name,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        color = if (selected) OblivionRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun requestBatteryExemption(ctx: Context) {
+    val pkg = ctx.packageName
+    val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+        .setData(Uri.parse("package:$pkg"))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { ctx.startActivity(direct) }.onFailure {
+        // Some ROMs do not offer the direct dialog; the list screen always exists.
+        runCatching {
+            ctx.startActivity(
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+}
+
+private fun requestExactAlarmPermission(ctx: Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    runCatching {
+        ctx.startActivity(
+            Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                .setData(Uri.parse("package:${ctx.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+}
 
 @Composable
 private fun HeaderSection(activeCount: Int, totalCount: Int) {
@@ -250,12 +354,10 @@ private fun HeaderSection(activeCount: Int, totalCount: Int) {
     )
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        // Logo with animated pulse rings
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier.size(140.dp),
         ) {
-            // Pulsing outer rings
             Canvas(modifier = Modifier.size(140.dp)) {
                 val center = Offset(size.width / 2, size.height / 2)
                 val radius = (size.minDimension / 2) * pulseRadius
@@ -272,7 +374,7 @@ private fun HeaderSection(activeCount: Int, totalCount: Int) {
                     style = Stroke(width = 1.dp.toPx()),
                 )
             }
-            // Logo image
+
             Image(
                 painter = painterResource(R.drawable.ic_oblivion_logo),
                 contentDescription = "Oblivion",
@@ -285,19 +387,17 @@ private fun HeaderSection(activeCount: Int, totalCount: Int) {
 
         Spacer(Modifier.height(16.dp))
 
-        // App name
         Text(
-            text = "OBLIVION",
+            text = "OBLIVION V2",
             style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Black,
             color = OblivionRed,
-            letterSpacing = 6.sp,
+            letterSpacing = 4.sp,
             fontFamily = FontFamily.Monospace,
         )
 
         Spacer(Modifier.height(4.dp))
 
-        // Subtitle + trigger count
         Text(
             text = stringResource(R.string.dash_subtitle),
             style = MaterialTheme.typography.bodySmall,
@@ -308,7 +408,6 @@ private fun HeaderSection(activeCount: Int, totalCount: Int) {
 
         Spacer(Modifier.height(6.dp))
 
-        // Active triggers count
         Text(
             text = stringResource(R.string.dash_active_count, activeCount, totalCount),
             style = MaterialTheme.typography.labelMedium,
@@ -319,10 +418,6 @@ private fun HeaderSection(activeCount: Int, totalCount: Int) {
         )
     }
 }
-
-// ════════════════════════════════════════════════════════════════════
-// Admin banner — compact, with glowing border when active
-// ════════════════════════════════════════════════════════════════════
 
 @Composable
 private fun AdminBanner(active: Boolean, onActivate: () -> Unit) {
@@ -339,7 +434,6 @@ private fun AdminBanner(active: Boolean, onActivate: () -> Unit) {
             modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Status dot
             Box(
                 modifier = Modifier
                     .size(10.dp)
@@ -391,10 +485,6 @@ private fun AdminBanner(active: Boolean, onActivate: () -> Unit) {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════
-// Section header with line accent
-// ════════════════════════════════════════════════════════════════════
-
 @Composable
 private fun SectionHeader(text: String) {
     Row(
@@ -425,10 +515,6 @@ private fun SectionHeader(text: String) {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════
-// Trigger card — dark panel with left accent bar
-// ════════════════════════════════════════════════════════════════════
-
 @Composable
 private fun TriggerCard(
     icon: ImageVector,
@@ -449,7 +535,6 @@ private fun TriggerCard(
         onClick = onClick,
     ) {
         Row(modifier = Modifier.fillMaxWidth()) {
-            // Left accent bar
             Box(
                 modifier = Modifier
                     .width(4.dp)
@@ -498,10 +583,6 @@ private fun TriggerCard(
     }
 }
 
-// ════════════════════════════════════════════════════════════════════
-// Status chip — glowing ON or muted OFF
-// ════════════════════════════════════════════════════════════════════
-
 @Composable
 private fun StatusChip(enabled: Boolean) {
     val bgColor = if (enabled) OblivionRed.copy(alpha = 0.15f) else Color(0xFF222222)
@@ -519,7 +600,6 @@ private fun StatusChip(enabled: Boolean) {
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (enabled) {
-                // Tiny glowing dot
                 Box(
                     modifier = Modifier
                         .size(6.dp)
@@ -541,17 +621,13 @@ private fun StatusChip(enabled: Boolean) {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════
-// System warning banner — amber/orange accent for attention
-// ════════════════════════════════════════════════════════════════════
-
 @Composable
 private fun SystemWarningBanner(
     message: String,
     buttonLabel: String,
     onClick: () -> Unit,
 ) {
-    val warningColor = Color(0xFFFF9800) // Orange amber
+    val warningColor = Color(0xFFFF9800)
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -605,10 +681,8 @@ private fun buildGuardSummary(cfg: oblivion.v2.core.guard.GuardConfig): String {
     if (!cfg.masterEnabled) return stringResource(R.string.dash_guard_off)
 
     val parts = mutableListOf<String>()
-    if (cfg.typeAEnabled) parts += stringResource(R.string.dash_guard_type_a)
-    if (cfg.typeBEnabled) parts += stringResource(R.string.dash_guard_type_b, cfg.typeBLength)
-    if (cfg.emergencyEnabled) parts += stringResource(R.string.dash_guard_emergency)
-    if (cfg.failedAttemptsEnabled) parts += stringResource(R.string.dash_guard_failed, cfg.failedAttemptsThreshold)
+    if (cfg.pin.active) parts += stringResource(R.string.dash_guard_pin)
+    if (cfg.password.active) parts += stringResource(R.string.dash_guard_password)
 
     return if (parts.isEmpty()) {
         stringResource(R.string.dash_guard_on_nothing)

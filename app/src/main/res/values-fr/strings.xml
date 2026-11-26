@@ -1,210 +1,146 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- App -->
     <string name="app_name">Oblivion V2</string>
-
-    <!-- Étape 1 : Device admin -->
-    <string name="device_admin_description">Oblivion a besoin des droits d\'administrateur pour effacer l\'appareil quand un déclencheur de détresse est activé.</string>
-
-    <!-- Étape 2 : Accessibility service (placeholder) -->
-    <string name="accessibility_service_description">Détecte le mot de passe de détresse sur l\'écran de verrouillage.</string>
-
-    <!-- Commun -->
-    <string name="enable">Activer</string>
-    <string name="disable">Désactiver</string>
-    <string name="save">Enregistrer</string>
-    <string name="cancel">Annuler</string>
-
-    <!-- Écran de test du wipe (Étape 1) -->
-                                            
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <!-- Étape 6 : Dashboard                                                 -->
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <string name="dash_title">Oblivion V2</string>
-    <string name="dash_subtitle">// système anti-forensique</string>
-    <string name="dash_active_count">[ %1$d / %2$d ACTIFS ]</string>
-    <string name="dash_section_triggers">Déclencheurs</string>
-
-    <string name="dash_admin_active">Admin appareil actif</string>
-    <string name="dash_admin_active_desc">L\'app peut effacer l\'appareil. Tous les déclencheurs fonctionneront.</string>
-    <string name="dash_admin_inactive">Admin appareil inactif</string>
-    <string name="dash_admin_inactive_desc">Aucun déclencheur ne peut effacer tant que l\'admin appareil n\'est pas activé.</string>
-    <string name="dash_admin_enable">Activer l\'admin appareil</string>
-
-    <string name="dash_guard_title">Garde-clefs (lockscreen)</string>
-    <string name="dash_guard_off">Désactivé</string>
-    <string name="dash_guard_on_nothing">Activé mais aucun sous-déclencheur actif</string>
-    <string name="dash_guard_type_a">Type A (mot de passe)</string>
-    <string name="dash_guard_type_b">Type B (longueur %1$d)</string>
-    <string name="dash_guard_emergency">URGENCE</string>
-    <string name="dash_guard_failed">Tentatives échouées (%1$d)</string>
-
-            
-            
-    <string name="dash_configure">Configurer</string>
-        <string name="dash_status_on">ON</string>
-    <string name="dash_status_off">OFF</string>
-
-    <string name="dash_warn_show_password">« Afficher les mots de passe » est désactivé. Le Garde-clefs ne peut pas lire la saisie du PIN. Active-le dans Paramètres > Sécurité.</string>
-    <string name="dash_warn_pin_privacy">« Confidentialité renforcée du code » est activée. Cela empêche le Garde-clefs de détecter les frappes. Désactive-la dans Paramètres > Sécurité.</string>
-    <string name="dash_warn_open_settings">Corriger</string>
-
-            
-    <string name="dash_deadman_title">Wipe par inactivité</string>
-    <string name="dash_deadman_on">Actif — wipe après %1$d h sans check-in</string>
-    <string name="dash_deadman_off">Désactivé</string>
-
-    <string name="dash_scheduled_title">Wipe programmé</string>
-    <string name="dash_scheduled_on">Armé pour %1$s</string>
-    <string name="dash_scheduled_off">Désactivé</string>
-
-            
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <!-- Étape 4 : SMS Wipe                                                  -->
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    
-            
-                
-                    
-        
-        
-                            
-    <!-- Confirmation étape 1 -->
-            
-    <!-- Confirmation étape 2 -->
-                
-    <!-- Diagnostic -->
-                
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <!-- Étape 2C : Garde-clefs (configuration des déclencheurs lockscreen) -->
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <string name="guard_title">Garde-clefs (écran verrouillé)</string>
-
-    <!-- Master -->
-    <string name="guard_master_title">Garde-clefs activé</string>
-    <string name="guard_master_desc">Interrupteur maître pour tous les déclencheurs ci-dessous. Tous les détecteurs activés fonctionnent simultanément.</string>
-    <string name="guard_accessibility_ok">Service d\'accessibilité ACTIF</string>
-    <string name="guard_accessibility_off">Service d\'accessibilité INACTIF — requis pour que le Garde-clefs fonctionne.</string>
-    <string name="guard_open_accessibility">Ouvrir les paramètres d\'accessibilité</string>
-
-    <!-- Type A : mot de passe de détresse -->
-    <string name="guard_type_a_title">Type A — mot de passe de détresse</string>
-    <string name="guard_type_a_desc">Si ce PIN exact est saisi sur l\'écran de verrouillage, l\'appareil est effacé immédiatement.</string>
-
-    <!-- Type B : longueur-piège -->
-    <string name="guard_type_b_title">Type B — longueur-piège</string>
-    <string name="guard_type_b_desc">Si un PIN de cette longueur exacte est saisi sur l\'écran de verrouillage (n\'importe quels chiffres), l\'appareil est effacé.</string>
-    <string name="guard_type_b_warning">⚠️ Assure-toi que ton vrai PIN n\'a PAS cette longueur, sinon n\'importe quel déverrouillage valide effacera ton téléphone.</string>
-    <string name="guard_type_b_length">Longueur du piège : %1$d chiffres</string>
-
-    <!-- EMERGENCY -->
-    <string name="guard_emergency_title">EMERGENCY — mot de passe d\'urgence</string>
-    <string name="guard_emergency_desc">PIN de détresse alternatif. S\'il est saisi sur l\'écran de verrouillage, l\'appareil est effacé immédiatement.</string>
-
-    <!-- Tentatives échouées (géré nativement par Android via DPM) -->
-    <string name="guard_failed_title">Tentatives échouées</string>
-    <string name="guard_failed_desc">Après ce nombre de tentatives de déverrouillage incorrectes consécutives, l\'appareil est effacé. Géré nativement par Android (le compteur est maintenu par le système et revient à zéro à chaque déverrouillage réussi).</string>
-    <string name="guard_failed_threshold">Seuil : %1$d tentatives erronées</string>
-    <string name="guard_failed_current">Actuel : %1$d / %2$d</string>
-    <string name="guard_failed_refresh">Actualiser</string>
-
-    <!-- Saisie du PIN (partagé) -->
-    <string name="guard_pin_configured">PIN configuré</string>
-    <string name="guard_pin_not_configured">Aucun PIN configuré</string>
-    <string name="guard_pin_input_label">PIN (chiffres uniquement)</string>
-    <string name="guard_pin_min_hint">Minimum %1$d chiffres.</string>
-    <string name="guard_pin_save">Enregistrer le PIN</string>
-    <string name="guard_pin_clear">Effacer le PIN</string>
-
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <!-- Étape 3 : USB Kill                                                  -->
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    
-        
-        
-                
-            
-        
-    <!-- Notification -->
-                        
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <!-- Étape 5 : Voice Wipe                                                -->
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    
-        
-                    
-                        
-                        
-            
-        
-        
-    <!-- Notification -->
-                                        
-    <!-- Biometric gate -->
-    <string name="biometric_title">Oblivion — Déverrouiller</string>
-    <string name="biometric_subtitle">Authentifiez-vous pour accéder à Oblivion</string>
+    <string name="device_admin_description">Oblivion a besoin du droit « administrateur de l’appareil » pour effacer le téléphone lorsqu’un déclencheur d’urgence est activé.</string>
+    <string name="accessibility_service_description">Détecte un code d’urgence saisi sur l’écran de verrouillage. Ne lit que l’écran de verrouillage, aucune autre application.</string>
+    <string name="admin_disable_warning">Si vous désactivez Oblivion comme administrateur de l’appareil, l’application ne pourra plus effacer le téléphone et tous les déclencheurs seront sans effet. Rien n’est effacé pour autant.</string>
+    <string name="biometric_title">Déverrouiller Oblivion</string>
+    <string name="biometric_subtitle">Confirmez votre identité pour ouvrir Oblivion</string>
     <string name="biometric_locked_title">Oblivion est verrouillé</string>
-    <string name="biometric_locked_subtitle">Authentifiez-vous avec votre biométrie ou le code de l\'appareil pour continuer.</string>
+    <string name="biometric_locked_subtitle">Déverrouillez avec votre empreinte, votre visage ou le code du téléphone pour continuer.</string>
     <string name="biometric_unlock_button">Déverrouiller</string>
-
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <!-- Wipe par inactivité                                                 -->
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <string name="deadman_title">Wipe par inactivité</string>
-
-    <string name="deadman_admin_required">Admin appareil requis</string>
-    <string name="deadman_admin_required_desc">Active l\'admin appareil avant d\'activer le Wipe par inactivité.</string>
-
-    <string name="deadman_master_title">Switch activé</string>
-    <string name="deadman_master_desc">Si tu ne déverrouilles pas ton appareil pendant l\'intervalle ci-dessous, l\'appareil est effacé automatiquement. Silencieux : aucune notification.</string>
-
-    <string name="deadman_interval_title">Intervalle d\'inactivité</string>
-    <string name="deadman_interval_desc">Choisis heures ou jours. Déverrouiller ton appareil réinitialise le compte à rebours.</string>
+    <string name="dash_subtitle">// effacement d’urgence</string>
+    <string name="dash_active_count">[ %1$d sur %2$d ACTIFS ]</string>
+    <string name="dash_section_triggers">Déclencheurs</string>
+    <string name="dash_admin_active">Administrateur de l’appareil actif</string>
+    <string name="dash_admin_active_desc">L’application peut effacer le téléphone. Tous les déclencheurs fonctionnent.</string>
+    <string name="dash_admin_inactive">Administrateur de l’appareil inactif</string>
+    <string name="dash_admin_inactive_desc">Sans ce droit, aucun déclencheur ne peut effacer quoi que ce soit.</string>
+    <string name="dash_admin_enable">Activer</string>
+    <string name="dash_guard_title">Garde de l’écran de verrouillage</string>
+    <string name="dash_guard_off">Désactivé</string>
+    <string name="dash_guard_on_nothing">Activé, mais aucune fonction active</string>
+    <string name="dash_status_on">ON</string>
+    <string name="dash_status_off">OFF</string>
+    <string name="dash_warn_pin_privacy">La « confidentialité renforcée du code PIN » est activée. La garde ne peut alors pas détecter les touches. Désactivez-la dans les paramètres de sécurité ou de confidentialité.</string>
+    <string name="dash_warn_open_settings">Ouvrir</string>
+    <string name="dash_warn_dry_run">MODE TEST ACTIVÉ : les déclencheurs fonctionnent normalement, mais le téléphone n’est PAS effacé. Uniquement pour les tests.</string>
+    <string name="dash_warn_battery">L’économiseur de batterie peut ralentir Oblivion en arrière-plan. Autorisez une exception pour que les déclencheurs fonctionnent de façon fiable.</string>
+    <string name="dash_warn_battery_button">Autoriser l’exception</string>
+    <string name="dash_warn_exact_alarm">Android n’autorise pas les alarmes exactes pour Oblivion. Les déclencheurs programmés peuvent alors se produire avec quelques minutes de retard.</string>
+    <string name="dash_language">Langue</string>
+    <string name="dash_debug_open">Test et journal</string>
+    <string name="dash_deadman_title">Effacement sur inactivité</string>
+    <string name="dash_deadman_on">Actif – effacement après %1$d h sans déverrouillage</string>
+    <string name="dash_deadman_off">Désactivé</string>
+    <string name="dash_scheduled_title">Effacement programmé</string>
+    <string name="dash_scheduled_on">Programmé pour %1$s</string>
+    <string name="dash_scheduled_off">Désactivé</string>
+    <string name="guard_title">Garde de l’écran de verrouillage</string>
+    <string name="guard_master_title">Garde activée</string>
+    <string name="guard_master_desc">Interrupteur général de toutes les fonctions ci-dessous. Toutes les fonctions activées sont actives en même temps.</string>
+    <string name="guard_accessibility_ok">Le service d’accessibilité est activé</string>
+    <string name="guard_accessibility_off">Le service d’accessibilité est désactivé. Sans lui, le code et le mot de passe d’urgence ne fonctionnent pas. « Oblivion » y est grisé ? Touchez d’abord « Ouvrir les infos de l’appli », ouvrez le menu (⋮) en haut à droite, choisissez « Autoriser les paramètres restreints », revenez en arrière et activez le service d’accessibilité.</string>
+    <string name="guard_open_accessibility">Ouvrir les paramètres d’accessibilité</string>
+    <string name="guard_pin_input_label">Code d’urgence (chiffres uniquement)</string>
+    <string name="guard_pin_min_hint">Au moins %1$d chiffres.</string>
+    <string name="guard_real_pin_label">Votre vrai code de déverrouillage</string>
+    <string name="deadman_title">Effacement sur inactivité</string>
+    <string name="deadman_admin_required">Administrateur de l’appareil requis</string>
+    <string name="deadman_admin_required_desc">Activez d’abord l’administrateur de l’appareil sur la page d’accueil, sinon rien ne peut être effacé.</string>
+    <string name="deadman_master_desc">Si vous ne déverrouillez pas votre téléphone pendant cette durée, il est effacé automatiquement et sans avertissement. Aucune notification n’est affichée.</string>
+    <string name="deadman_interval_title">Durée sans déverrouillage</string>
+    <string name="deadman_interval_desc">Choisissez des heures ou des jours et saisissez le nombre. Chaque déverrouillage du téléphone remet le compte à rebours à zéro.</string>
     <string name="deadman_unit_hours">Heures</string>
     <string name="deadman_unit_days">Jours</string>
     <string name="deadman_value_hours_label">Heures (1–1440)</string>
     <string name="deadman_value_days_label">Jours (1–60)</string>
-
     <string name="deadman_status_title">État</string>
-    <string name="deadman_status_disabled">Switch désactivé.</string>
-    <string name="deadman_status_no_checkin">Aucun check-in pour le moment.</string>
-    <string name="deadman_status_last_checkin">Dernier check-in : %1$s</string>
-    <string name="deadman_status_remaining">Temps avant effacement : %1$s</string>
-    <string name="deadman_status_expired">Expiré — effacement imminent.</string>
-    <string name="deadman_checkin_now">Check-in maintenant</string>
-
-    <string name="deadman_rules_title">Règles</string>
-    <string name="deadman_rules_body">• Le compte à rebours se réinitialise à chaque déverrouillage de l\'appareil.\n• Une tâche de fond périodique vérifie l\'échéance (toutes les 15 min).\n• Fonctionne même app fermée (tant qu\'Android n\'a pas tué le job WorkManager).\n• 100%% silencieux : aucune notification, aucune alerte.\n• Minimum 1 heure, maximum 60 jours.</string>
-
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <!-- Wipe programmé                                                     -->
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <string name="scheduled_title">Wipe programmé</string>
-
-    <string name="scheduled_admin_required">Admin appareil requis</string>
-    <string name="scheduled_admin_required_desc">Active l\'admin appareil depuis l\'écran Test du wipe avant d\'armer le wipe programmé.</string>
-
-    <string name="scheduled_exact_alarm_title">Permission d\'alarme exacte</string>
-    <string name="scheduled_exact_alarm_desc">Android 12+ restreint les alarmes exactes. Accorde la permission pour que le wipe programmé se déclenche à l\'heure choisie.</string>
-    <string name="scheduled_exact_alarm_grant">Accorder dans les paramètres</string>
-
-    <string name="scheduled_arm_title">Armer le wipe</string>
-    <string name="scheduled_arm_desc">Choisis une date et une heure dans le futur. Une fois atteint, l\'appareil est effacé silencieusement — aucune pré-alerte.</string>
-    <string name="scheduled_arm_selected">Sélection : %1$s</string>
+    <string name="deadman_status_disabled">Interrupteur désactivé.</string>
+    <string name="deadman_status_remaining">Temps avant l’effacement : %1$s</string>
+    <string name="deadman_status_expired">Expiré – l’effacement est imminent.</string>
+    <string name="deadman_rules_title">Fonctionnement</string>
+    <string name="deadman_rules_body" formatted="false">• Le compte à rebours repart dès que vous déverrouillez le téléphone ou ouvrez Oblivion par empreinte, visage ou code.\n• Une alarme exacte déclenche l’effacement à l’échéance. Oblivion vérifie aussi toutes les 15 minutes par sécurité.\n• Fonctionne application fermée, en mode économie de batterie et après un redémarrage, même si le téléphone n’a pas encore été déverrouillé.\n• Le temps passé éteint compte.\n• Silencieux : ni notification, ni avertissement.\n• Minimum 1 heure, maximum 60 jours.\n• Une nouvelle durée relance toujours le compte à rebours.\n• Attention : si l’horloge du téléphone est avancée de beaucoup, le compte à rebours expire.</string>
+    <string name="duration_days_hours_minutes">%1$d j %2$d h %3$d min</string>
+    <string name="scheduled_title">Effacement programmé</string>
+    <string name="scheduled_admin_required">Administrateur de l’appareil requis</string>
+    <string name="scheduled_admin_required_desc">Activez d’abord l’administrateur de l’appareil sur la page d’accueil avant de programmer un effacement.</string>
+    <string name="scheduled_exact_alarm_title">Alarme exacte non autorisée</string>
+    <string name="scheduled_exact_alarm_desc">Android n’a pas accordé à Oblivion l’autorisation pour les alarmes exactes. L’effacement peut alors avoir quelques minutes de retard. Vous pouvez accorder l’autorisation dans les paramètres.</string>
+    <string name="scheduled_exact_alarm_grant">Ouvrir les paramètres</string>
+    <string name="scheduled_arm_title">Programmer un effacement</string>
+    <string name="scheduled_arm_desc">Choisissez une date et une heure dans le futur. À ce moment, le téléphone est effacé sans avertissement.</string>
+    <string name="scheduled_arm_selected">Sélectionné : %1$s</string>
     <string name="scheduled_pick_date">Date</string>
     <string name="scheduled_pick_time">Heure</string>
-    <string name="scheduled_arm_button">Armer le wipe</string>
-
-    <string name="scheduled_armed_title">Wipe armé</string>
+    <string name="scheduled_arm_button">Programmer l’effacement</string>
+    <string name="scheduled_armed_title">Effacement programmé</string>
     <string name="scheduled_armed_at">Programmé pour %1$s</string>
     <string name="scheduled_armed_remaining">Temps restant : %1$s</string>
-    <string name="scheduled_armed_expired">Expiré — effacement imminent.</string>
-    <string name="scheduled_disarm_hint">Le désarmement exige une authentification biométrique.</string>
-    <string name="scheduled_disarm_button">Désarmer (biométrie)</string>
-    <string name="scheduled_disarm_prompt_title">Désarmer le wipe programmé</string>
-    <string name="scheduled_disarm_prompt_subtitle">Authentifie-toi pour annuler le wipe programmé.</string>
-
-    <string name="scheduled_rules_title">Règles</string>
-    <string name="scheduled_rules_body">• AlarmManager se déclenche à l\'heure exacte, même en mode Doze.\n• Ré-armé automatiquement après un reboot.\n• 100%% silencieux : aucune notification, aucune pré-alerte.\n• L\'annulation exige une authentification biométrique.\n• Si l\'admin appareil est révoqué entre l\'armement et le déclenchement, le wipe est annulé.</string>
-
+    <string name="scheduled_armed_expired">Expiré – l’effacement est imminent.</string>
+    <string name="scheduled_disarm_hint">Pour annuler, vous devez confirmer par empreinte, visage ou code.</string>
+    <string name="scheduled_disarm_button">Annuler (avec confirmation)</string>
+    <string name="scheduled_disarm_prompt_title">Annuler l’effacement programmé</string>
+    <string name="scheduled_disarm_prompt_subtitle">Confirmez votre identité pour annuler l’effacement.</string>
+    <string name="scheduled_rules_title">Fonctionnement</string>
+    <string name="scheduled_rules_body" formatted="false">• Une alarme déclenche l’effacement exactement à l’heure choisie, même en mode économie de batterie.\n• Après un redémarrage ou une mise à jour de l’application, elle est réarmée automatiquement, même avant le premier déverrouillage. Si le téléphone était éteint à l’heure prévue, il est effacé immédiatement à l’allumage.\n• Silencieux : ni notification, ni avertissement.\n• L’annulation nécessite une confirmation.\n• Sans administrateur de l’appareil, rien n’est effacé et la programmation est abandonnée.</string>
+    <string name="debug_title">Test et journal</string>
+    <string name="debug_only_debug">Disponible uniquement dans les versions debug.</string>
+    <string name="debug_dry_run_title">Mode test (pas d’effacement réel)</string>
+    <string name="debug_dry_run_desc">Tous les déclencheurs fonctionnent normalement ; seule la dernière étape, l’effacement réel, est remplacée par une entrée de journal. Vous pouvez ainsi tout tester sans réinitialiser le téléphone. Cet interrupteur n’existe pas dans la version release.</string>
+    <string name="debug_log_title">Journal</string>
+    <string name="debug_log_desc">Toutes les fonctions écrivent ici, ligne la plus récente en haut. Sur PC : adb logcat -s OBLIVION</string>
+    <string name="debug_log_refresh">Actualiser</string>
+    <string name="debug_log_clear">Vider</string>
+    <string name="debug_log_empty">Aucune entrée pour l’instant.</string>
+    <string name="dash_guard_pin">Code d’urgence</string>
+    <string name="dash_guard_password">Mot de passe d’urgence</string>
+    <string name="guard_pin_title">Code d’urgence (PIN)</string>
+    <string name="guard_pin_desc">Si exactement ce code est saisi sur l’écran de verrouillage, le téléphone est effacé immédiatement. Il ne doit pas être la fin de votre vrai code de déverrouillage.</string>
+    <string name="guard_password_title">Mot de passe d’urgence</string>
+    <string name="guard_password_desc">Comme le code d’urgence, mais avec lettres, chiffres et symboles, pour un téléphone protégé par mot de passe plutôt que par code. Android ne peut pas montrer à temps le dernier caractère à la garde. Le téléphone s’efface donc dès que tous les caractères sauf le dernier sont corrects et qu’un dernier caractère quelconque est saisi. Expérimental : cela dépend du téléphone.</string>
+    <string name="guard_password_input_label">Mot de passe d’urgence</string>
+    <string name="guard_password_min_hint">Au moins %1$d caractères.</string>
+    <string name="guard_real_password_label">Votre vrai mot de passe de déverrouillage</string>
+    <string name="guard_real_secret_hint">Uniquement pour un contrôle de sécurité, il n’est pas enregistré. Cela évite que votre déverrouillage normal n’efface le téléphone.</string>
+    <string name="guard_secret_saved_state">Enregistré</string>
+    <string name="guard_secret_not_saved_state">Rien d’enregistré</string>
+    <string name="guard_secret_save">Enregistrer</string>
+    <string name="guard_secret_clear">Supprimer</string>
+    <string name="guard_secret_saved">Enregistré.</string>
+    <string name="guard_secret_cleared">Supprimé.</string>
+    <string name="guard_secret_err_short">Trop court.</string>
+    <string name="guard_secret_err_ends_real">Non enregistré : ce code (ou, pour un mot de passe, son début) apparaît dans votre vrai code ou mot de passe. Votre déverrouillage normal pourrait effacer le téléphone. Choisissez autre chose.</string>
+    <string name="guard_secret_err_real_missing">Par sécurité, saisissez aussi votre vrai code ou mot de passe.</string>
+    <string name="deadman_invalid">Veuillez saisir 1–1440 heures ou 1–60 jours.</string>
+    <string name="deadman_preview">Si vous activez maintenant, le téléphone sera effacé le %1$s, sauf si vous le déverrouillez avant.</string>
+    <string name="deadman_activate">Activer l’effacement sur inactivité</string>
+    <string name="deadman_apply">Appliquer la nouvelle durée</string>
+    <string name="deadman_deactivate">Désactiver</string>
+    <string name="deadman_confirm_title">Activer l’effacement sur inactivité ?</string>
+    <string name="deadman_confirm_body">Si vous ne déverrouillez pas votre téléphone avant le %1$s, il sera effacé de façon irréversible. Chaque déverrouillage remet le compte à rebours à zéro.</string>
+    <string name="deadman_confirm_yes">Oui, activer</string>
+    <string name="action_cancel">Annuler</string>
+    <string name="deadman_status_last_unlock">Dernier déverrouillage : %1$s</string>
+    <string name="deadman_status_deadline">Effacement le : %1$s</string>
+    <string name="scheduled_confirm_title">Vraiment programmer l’effacement ?</string>
+    <string name="scheduled_confirm_body">Le %1$s, le téléphone sera effacé de façon irréversible et sans avertissement.</string>
+    <string name="scheduled_confirm_yes">Oui, programmer</string>
+    <string name="debug_status_title">État actuel</string>
+    <string name="debug_status_admin">Administrateur de l’appareil</string>
+    <string name="debug_status_guard">Garde</string>
+    <string name="debug_status_deadman">Effacement sur inactivité</string>
+    <string name="debug_status_scheduled">Effacement programmé</string>
+    <string name="debug_status_battery">Exception batterie</string>
+    <string name="debug_status_testmode">Mode test</string>
+    <string name="debug_status_deadman_on">ON – effacement le %1$s</string>
+    <string name="debug_status_scheduled_on">ON – le %1$s</string>
+    <string name="debug_yes">oui</string>
+    <string name="debug_no">non</string>
+    <string name="debug_legend_title">Comment lire le journal</string>
+    <string name="debug_legend_body" formatted="false">Chaque ligne a quatre colonnes : heure | domaine | quoi | détails.\n\nEINGESCHALTET / AUSGESCHALTET : vous avez activé / désactivé une fonction.\nBEREIT : l’alarme ou la garde est en place et attend.\nAUSGELÖST : un événement pouvant mener à un effacement s’est produit.\nENTSCHEIDUNG : résultat du contrôle, « LÖSCHEN » (effacer) ou « Keine Löschung » (pas d’effacement) avec la raison.\nANGEFORDERT / TESTMODUS / AUSGEFÜHRT : l’effacement lui-même. En mode test, il n’est que simulé.\nEREIGNIS : à titre d’information (redémarrage, déverrouillage, ...).\nWARNUNG / FEHLER : quelque chose ne va pas.\n\nUn test réussi ressemble à ceci : AUSGELÖST, puis ENTSCHEIDUNG : LÖSCHEN, puis ANGEFORDERT, puis TESTMODUS.\nLe journal lui-même est rédigé en allemand.</string>
+    <string name="guard_open_app_info">Ouvrir les infos de l’appli</string>
+    <string name="guard_password_show_warn">« Afficher les mots de passe » est désactivé. Sans ce réglage Android, le mot de passe d’urgence ne peut pas être détecté. Touchez « Ouvrir » et activez « Afficher les mots de passe » sous Paramètres → Confidentialité (sur certains téléphones « Afficher les mots de passe pour l’écran tactile »).</string>
+    <string name="guard_password_resave">Ce mot de passe a été enregistré par une ancienne version et ne se déclenchera pas ainsi. Veuillez l’enregistrer à nouveau.</string>
+    <string name="dash_version">Version %1$s (%2$d)</string>
 </resources>

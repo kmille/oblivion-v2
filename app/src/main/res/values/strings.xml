@@ -1,210 +1,146 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- App -->
     <string name="app_name">Oblivion V2</string>
-
-    <!-- Étape 1 : Device admin -->
-    <string name="device_admin_description">Oblivion requires device admin rights to wipe the device when a duress trigger is activated.</string>
-
-    <!-- Étape 2 : Accessibility service (placeholder) -->
-    <string name="accessibility_service_description">Detects the duress password on the lock screen.</string>
-
-    <!-- Common -->
-    <string name="enable">Enable</string>
-    <string name="disable">Disable</string>
-    <string name="save">Save</string>
-    <string name="cancel">Cancel</string>
-
-    <!-- Wipe test screen (Étape 1) -->
-                                            
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <!-- Étape 6 : Dashboard                                                 -->
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <string name="dash_title">Oblivion V2</string>
-    <string name="dash_subtitle">// anti-forensic system</string>
-    <string name="dash_active_count">[ %1$d / %2$d ACTIVE ]</string>
-    <string name="dash_section_triggers">Triggers</string>
-
-    <string name="dash_admin_active">Device Admin active</string>
-    <string name="dash_admin_active_desc">The app can wipe the device. All triggers will work.</string>
-    <string name="dash_admin_inactive">Device Admin inactive</string>
-    <string name="dash_admin_inactive_desc">No trigger can wipe until Device Admin is enabled.</string>
-    <string name="dash_admin_enable">Enable Device Admin</string>
-
-    <string name="dash_guard_title">Guard (lockscreen)</string>
-    <string name="dash_guard_off">Disabled</string>
-    <string name="dash_guard_on_nothing">Enabled but no sub-trigger active</string>
-    <string name="dash_guard_type_a">Type A (password)</string>
-    <string name="dash_guard_type_b">Type B (length %1$d)</string>
-    <string name="dash_guard_emergency">EMERGENCY</string>
-    <string name="dash_guard_failed">Failed attempts (%1$d)</string>
-
-            
-            
-    <string name="dash_configure">Configure</string>
-        <string name="dash_status_on">ON</string>
-    <string name="dash_status_off">OFF</string>
-
-    <string name="dash_warn_show_password">\"Show passwords\" is OFF. Guard cannot read PIN input on the lock screen. Enable it in Security settings.</string>
-    <string name="dash_warn_pin_privacy">\"Enhanced PIN privacy\" is ON. This blocks Guard from detecting keystrokes. Disable it in Security settings.</string>
-    <string name="dash_warn_open_settings">Fix</string>
-
-            
-    <string name="dash_deadman_title">Inactivity Wipe</string>
-    <string name="dash_deadman_on">Active — wipe after %1$d h without check-in</string>
-    <string name="dash_deadman_off">Disabled</string>
-
-    <string name="dash_scheduled_title">Scheduled wipe</string>
-    <string name="dash_scheduled_on">Armed for %1$s</string>
-    <string name="dash_scheduled_off">Disabled</string>
-
-            
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <!-- Étape 4 : SMS Wipe                                                  -->
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    
-            
-                
-                    
-        
-        
-                            
-    <!-- Confirmation step 1 -->
-            
-    <!-- Confirmation step 2 -->
-                
-    <!-- Diagnostic -->
-                
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <!-- Étape 2C : Garde-clefs (lock screen trigger configuration)         -->
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <string name="guard_title">Guard (lock screen)</string>
-
-    <!-- Master -->
-    <string name="guard_master_title">Guard enabled</string>
-    <string name="guard_master_desc">Master switch for all lock-screen triggers below. All enabled detectors run simultaneously.</string>
-    <string name="guard_accessibility_ok">Accessibility service ON</string>
-    <string name="guard_accessibility_off">Accessibility service OFF — required for Guard to work.</string>
-    <string name="guard_open_accessibility">Open Accessibility settings</string>
-
-    <!-- Type A : duress password -->
-    <string name="guard_type_a_title">Type A — duress password</string>
-    <string name="guard_type_a_desc">If this exact PIN is typed on the lock screen, the device is wiped instantly.</string>
-
-    <!-- Type B : length trap -->
-    <string name="guard_type_b_title">Type B — length trap</string>
-    <string name="guard_type_b_desc">If a PIN of this exact length is typed on the lock screen (any digits), the device is wiped.</string>
-    <string name="guard_type_b_warning">⚠️ Make sure your real PIN is NOT this length, otherwise any valid unlock will wipe your phone.</string>
-    <string name="guard_type_b_length">Trap length: %1$d digits</string>
-
-    <!-- EMERGENCY -->
-    <string name="guard_emergency_title">EMERGENCY — emergency password</string>
-    <string name="guard_emergency_desc">Alternate duress PIN. If typed on the lock screen, the device is wiped instantly.</string>
-
-    <!-- Failed attempts (géré nativement par Android via DPM) -->
-    <string name="guard_failed_title">Failed attempts</string>
-    <string name="guard_failed_desc">After this many consecutive wrong unlock attempts, the device is wiped. Handled natively by Android (the counter is managed by the system and resets on any successful unlock).</string>
-    <string name="guard_failed_threshold">Threshold: %1$d wrong attempts</string>
-    <string name="guard_failed_current">Current: %1$d / %2$d</string>
-    <string name="guard_failed_refresh">Refresh</string>
-
-    <!-- PIN input shared -->
-    <string name="guard_pin_configured">PIN configured</string>
-    <string name="guard_pin_not_configured">No PIN configured</string>
-    <string name="guard_pin_input_label">PIN (digits only)</string>
-    <string name="guard_pin_min_hint">Minimum %1$d digits.</string>
-    <string name="guard_pin_save">Save PIN</string>
-    <string name="guard_pin_clear">Clear PIN</string>
-
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <!-- Étape 3 : USB Kill                                                  -->
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    
-        
-        
-                
-            
-        
-    <!-- Notification -->
-                        
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <!-- Étape 5 : Voice Wipe                                                -->
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    
-        
-                    
-                        
-                        
-            
-        
-        
-    <!-- Notification -->
-                                        
-    <!-- Biometric gate -->
-    <string name="biometric_title">Oblivion — Unlock</string>
-    <string name="biometric_subtitle">Authenticate to access Oblivion</string>
-    <string name="biometric_locked_title">Oblivion is locked</string>
-    <string name="biometric_locked_subtitle">Authenticate with biometrics or device PIN to continue.</string>
-    <string name="biometric_unlock_button">Unlock</string>
-
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <!-- Inactivity Wipe                                                     -->
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <string name="deadman_title">Inactivity Wipe</string>
-
-    <string name="deadman_admin_required">Device Admin required</string>
-    <string name="deadman_admin_required_desc">Enable Device Admin before turning on Inactivity Wipe.</string>
-
-    <string name="deadman_master_title">Switch enabled</string>
-    <string name="deadman_master_desc">If you do not unlock your device during the interval below, the device is wiped automatically. Silent: no notification.</string>
-
-    <string name="deadman_interval_title">Inactivity interval</string>
-    <string name="deadman_interval_desc">Choose hours or days. Unlocking your device resets the countdown.</string>
-    <string name="deadman_unit_hours">Hours</string>
-    <string name="deadman_unit_days">Days</string>
-    <string name="deadman_value_hours_label">Hours (1–1440)</string>
-    <string name="deadman_value_days_label">Days (1–60)</string>
-
+    <string name="device_admin_description">Oblivion braucht das Recht „Geräteadministrator“, um das Handy zu löschen, wenn ein Notfall-Auslöser aktiviert wird.</string>
+    <string name="accessibility_service_description">Erkennt auf dem Sperrbildschirm, ob eine Notfall-PIN eingegeben wird. Liest nur den Sperrbildschirm, keine anderen Apps.</string>
+    <string name="admin_disable_warning">Wenn du Oblivion als Geräteadministrator ausschaltest, kann die App das Handy nicht mehr löschen und alle Auslöser sind wirkungslos. Es wird dabei nichts gelöscht.</string>
+    <string name="biometric_title">Oblivion entsperren</string>
+    <string name="biometric_subtitle">Bestätige, dass du es bist, um Oblivion zu öffnen</string>
+    <string name="biometric_locked_title">Oblivion ist gesperrt</string>
+    <string name="biometric_locked_subtitle">Entsperre mit Fingerabdruck, Gesicht oder deiner Handy-PIN, um fortzufahren.</string>
+    <string name="biometric_unlock_button">Entsperren</string>
+    <string name="dash_subtitle">// Notfall-Löschung</string>
+    <string name="dash_active_count">[ %1$d von %2$d AKTIV ]</string>
+    <string name="dash_section_triggers">Auslöser</string>
+    <string name="dash_admin_active">Geräteadministrator aktiv</string>
+    <string name="dash_admin_active_desc">Die App darf das Handy löschen. Alle Auslöser funktionieren.</string>
+    <string name="dash_admin_inactive">Geräteadministrator nicht aktiv</string>
+    <string name="dash_admin_inactive_desc">Ohne dieses Recht kann kein Auslöser etwas löschen.</string>
+    <string name="dash_admin_enable">Aktivieren</string>
+    <string name="dash_guard_title">Sperrbildschirm-Wächter</string>
+    <string name="dash_guard_off">Aus</string>
+    <string name="dash_guard_on_nothing">Eingeschaltet, aber keine Funktion aktiv</string>
+    <string name="dash_status_on">AN</string>
+    <string name="dash_status_off">AUS</string>
+    <string name="dash_warn_pin_privacy">Der „Erweiterte PIN-Schutz“ ist AN. Dann kann der Wächter Tastendrücke nicht erkennen. Schalte ihn in den Sicherheits- oder Datenschutzeinstellungen aus.</string>
+    <string name="dash_warn_open_settings">Öffnen</string>
+    <string name="dash_warn_dry_run">TESTMODUS AN: Die Auslöser laufen normal, aber das Handy wird NICHT gelöscht. Nur zum Testen.</string>
+    <string name="dash_warn_battery">Der Akku-Sparmodus kann Oblivion im Hintergrund ausbremsen. Erlaube Oblivion eine Ausnahme, damit die Auslöser zuverlässig funktionieren.</string>
+    <string name="dash_warn_battery_button">Ausnahme erlauben</string>
+    <string name="dash_warn_exact_alarm">Android erlaubt Oblivion keine genauen Wecker. Zeitgesteuerte Auslöser können dann einige Minuten zu spät auslösen.</string>
+    <string name="dash_language">Sprache</string>
+    <string name="dash_debug_open">Test &amp; Protokoll</string>
+    <string name="dash_deadman_title">Inaktivitäts-Löschung</string>
+    <string name="dash_deadman_on">Aktiv – Löschung nach %1$d Std. ohne Entsperren</string>
+    <string name="dash_deadman_off">Aus</string>
+    <string name="dash_scheduled_title">Geplante Löschung</string>
+    <string name="dash_scheduled_on">Geplant für %1$s</string>
+    <string name="dash_scheduled_off">Aus</string>
+    <string name="guard_title">Sperrbildschirm-Wächter</string>
+    <string name="guard_master_title">Wächter eingeschaltet</string>
+    <string name="guard_master_desc">Hauptschalter für alle Funktionen unten. Alle eingeschalteten Funktionen sind gleichzeitig aktiv.</string>
+    <string name="guard_accessibility_ok">Bedienungshilfe ist AN</string>
+    <string name="guard_accessibility_off">Bedienungshilfe ist AUS. Ohne sie funktionieren Notfall-PIN und Notfall-Passwort nicht. Ist „Oblivion“ dort ausgegraut? Dann zuerst „App-Info öffnen“ antippen, oben rechts das Menü (⋮) öffnen, „Eingeschränkte Einstellungen zulassen“ wählen, zurückgehen und die Bedienungshilfe einschalten.</string>
+    <string name="guard_open_accessibility">Bedienungshilfen öffnen</string>
+    <string name="guard_pin_input_label">Notfall-PIN (nur Ziffern)</string>
+    <string name="guard_pin_min_hint">Mindestens %1$d Ziffern.</string>
+    <string name="guard_real_pin_label">Deine echte Entsperr-PIN</string>
+    <string name="deadman_title">Inaktivitäts-Löschung</string>
+    <string name="deadman_admin_required">Geräteadministrator nötig</string>
+    <string name="deadman_admin_required_desc">Schalte zuerst auf der Startseite den Geräteadministrator ein, sonst kann nichts gelöscht werden.</string>
+    <string name="deadman_master_desc">Wenn du dein Handy so lange nicht entsperrst, wird es automatisch und ohne Warnung gelöscht. Es erscheint keine Benachrichtigung.</string>
+    <string name="deadman_interval_title">Zeit ohne Entsperren</string>
+    <string name="deadman_interval_desc">Wähle Stunden oder Tage und gib die Zahl ein. Jedes Entsperren des Handys setzt den Countdown zurück.</string>
+    <string name="deadman_unit_hours">Stunden</string>
+    <string name="deadman_unit_days">Tage</string>
+    <string name="deadman_value_hours_label">Stunden (1–1440)</string>
+    <string name="deadman_value_days_label">Tage (1–60)</string>
     <string name="deadman_status_title">Status</string>
-    <string name="deadman_status_disabled">Switch disabled.</string>
-    <string name="deadman_status_no_checkin">No check-in yet.</string>
-    <string name="deadman_status_last_checkin">Last check-in: %1$s</string>
-    <string name="deadman_status_remaining">Time before wipe: %1$s</string>
-    <string name="deadman_status_expired">Expired — wipe imminent.</string>
-    <string name="deadman_checkin_now">Check-in now</string>
-
-    <string name="deadman_rules_title">Rules</string>
-    <string name="deadman_rules_body">• The countdown resets every time you unlock your device.\n• A periodic background task checks the deadline (every 15 min).\n• Works even when the app is closed (as long as Android has not killed the WorkManager job).\n• 100%% silent: no notification, no alert.\n• Minimum 1 hour, maximum 60 days.</string>
-
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <!-- Scheduled Wipe                                                     -->
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <string name="scheduled_title">Scheduled wipe</string>
-
-    <string name="scheduled_admin_required">Device Admin required</string>
-    <string name="scheduled_admin_required_desc">Enable Device Admin on the Wipe test screen before arming the scheduled wipe.</string>
-
-    <string name="scheduled_exact_alarm_title">Exact alarm permission</string>
-    <string name="scheduled_exact_alarm_desc">Android 12+ restricts exact alarms. Grant permission so the scheduled wipe fires at the chosen time.</string>
-    <string name="scheduled_exact_alarm_grant">Grant in settings</string>
-
-    <string name="scheduled_arm_title">Arm the wipe</string>
-    <string name="scheduled_arm_desc">Choose a date and time in the future. When reached, the device is wiped silently — no pre-alert.</string>
-    <string name="scheduled_arm_selected">Selected: %1$s</string>
-    <string name="scheduled_pick_date">Date</string>
-    <string name="scheduled_pick_time">Time</string>
-    <string name="scheduled_arm_button">Arm wipe</string>
-
-    <string name="scheduled_armed_title">Wipe armed</string>
-    <string name="scheduled_armed_at">Scheduled for %1$s</string>
-    <string name="scheduled_armed_remaining">Time remaining: %1$s</string>
-    <string name="scheduled_armed_expired">Expired — wipe imminent.</string>
-    <string name="scheduled_disarm_hint">Disarming requires biometric authentication.</string>
-    <string name="scheduled_disarm_button">Disarm (biometric)</string>
-    <string name="scheduled_disarm_prompt_title">Disarm scheduled wipe</string>
-    <string name="scheduled_disarm_prompt_subtitle">Authenticate to cancel the scheduled wipe.</string>
-
-    <string name="scheduled_rules_title">Rules</string>
-    <string name="scheduled_rules_body">• AlarmManager triggers at the chosen exact time, even in Doze.\n• Re-armed automatically after reboot.\n• 100%% silent: no notification, no pre-alert.\n• Cancelling requires biometric authentication.\n• If Device Admin is revoked between arming and firing, the wipe is dropped.</string>
-
+    <string name="deadman_status_disabled">Schalter ist aus.</string>
+    <string name="deadman_status_remaining">Zeit bis zur Löschung: %1$s</string>
+    <string name="deadman_status_expired">Abgelaufen – die Löschung steht unmittelbar bevor.</string>
+    <string name="deadman_rules_title">So funktioniert es</string>
+    <string name="deadman_rules_body" formatted="false">• Der Countdown startet neu, sobald du das Handy entsperrst oder Oblivion per Fingerabdruck, Gesicht oder PIN öffnest.\n• Zum Ablauf löst ein genauer Wecker die Löschung aus. Alle 15 Minuten prüft Oblivion zusätzlich als Absicherung.\n• Funktioniert auch bei geschlossener App, im Energiesparmodus und nach einem Neustart, selbst wenn das Handy noch nicht entsperrt wurde.\n• Die Zeit, in der das Handy aus war, zählt mit.\n• Lautlos: keine Benachrichtigung, keine Warnung.\n• Mindestens 1 Stunde, höchstens 60 Tage.\n• Ein neuer Zeitraum startet den Countdown immer neu.\n• Achtung: Wird die Uhrzeit des Handys weit nach vorne gestellt, läuft der Countdown ab.</string>
+    <string name="duration_days_hours_minutes">%1$d T %2$d Std %3$d Min</string>
+    <string name="scheduled_title">Geplante Löschung</string>
+    <string name="scheduled_admin_required">Geräteadministrator nötig</string>
+    <string name="scheduled_admin_required_desc">Schalte zuerst auf der Startseite den Geräteadministrator ein, bevor du eine Löschung planst.</string>
+    <string name="scheduled_exact_alarm_title">Genauer Wecker nicht erlaubt</string>
+    <string name="scheduled_exact_alarm_desc">Android hat Oblivion die Erlaubnis für genaue Wecker nicht gegeben. Die Löschung kann dann einige Minuten zu spät erfolgen. Du kannst die Erlaubnis in den Einstellungen geben.</string>
+    <string name="scheduled_exact_alarm_grant">Einstellungen öffnen</string>
+    <string name="scheduled_arm_title">Löschung planen</string>
+    <string name="scheduled_arm_desc">Wähle Datum und Uhrzeit in der Zukunft. Zu diesem Zeitpunkt wird das Handy ohne Vorwarnung gelöscht.</string>
+    <string name="scheduled_arm_selected">Ausgewählt: %1$s</string>
+    <string name="scheduled_pick_date">Datum</string>
+    <string name="scheduled_pick_time">Uhrzeit</string>
+    <string name="scheduled_arm_button">Löschung planen</string>
+    <string name="scheduled_armed_title">Löschung ist geplant</string>
+    <string name="scheduled_armed_at">Geplant für %1$s</string>
+    <string name="scheduled_armed_remaining">Verbleibende Zeit: %1$s</string>
+    <string name="scheduled_armed_expired">Abgelaufen – die Löschung steht unmittelbar bevor.</string>
+    <string name="scheduled_disarm_hint">Zum Abbrechen musst du dich mit Fingerabdruck, Gesicht oder PIN bestätigen.</string>
+    <string name="scheduled_disarm_button">Abbrechen (mit Bestätigung)</string>
+    <string name="scheduled_disarm_prompt_title">Geplante Löschung abbrechen</string>
+    <string name="scheduled_disarm_prompt_subtitle">Bestätige, dass du es bist, um die Löschung abzubrechen.</string>
+    <string name="scheduled_rules_title">So funktioniert es</string>
+    <string name="scheduled_rules_body" formatted="false">• Ein Wecker löst die Löschung genau zur gewählten Zeit aus, auch im Energiesparmodus.\n• Nach einem Neustart oder App-Update wird er automatisch neu gesetzt, auch vor dem ersten Entsperren. War das Handy zur geplanten Zeit aus, wird beim Einschalten sofort gelöscht.\n• Lautlos: keine Benachrichtigung, keine Vorwarnung.\n• Zum Abbrechen ist eine Bestätigung nötig.\n• Ohne Geräteadministrator wird nichts gelöscht und die Planung verworfen.</string>
+    <string name="debug_title">Test &amp; Protokoll</string>
+    <string name="debug_only_debug">Nur in Debug-Versionen verfügbar.</string>
+    <string name="debug_dry_run_title">Testmodus (kein echtes Löschen)</string>
+    <string name="debug_dry_run_desc">Alle Auslöser laufen ganz normal, nur der letzte Schritt, das echte Löschen, wird durch einen Protokolleintrag ersetzt. So kannst du alles testen, ohne das Handy zurückzusetzen. In der Release-Version gibt es diesen Schalter nicht.</string>
+    <string name="debug_log_title">Protokoll</string>
+    <string name="debug_log_desc">Alle Funktionen schreiben hier hinein, die neueste Zeile steht oben. Am PC: adb logcat -s OBLIVION</string>
+    <string name="debug_log_refresh">Aktualisieren</string>
+    <string name="debug_log_clear">Leeren</string>
+    <string name="debug_log_empty">Noch keine Einträge.</string>
+    <string name="dash_guard_pin">Notfall-PIN</string>
+    <string name="dash_guard_password">Notfall-Passwort</string>
+    <string name="guard_pin_title">Notfall-PIN</string>
+    <string name="guard_pin_desc">Wird genau diese PIN auf dem Sperrbildschirm eingegeben, löscht sich das Handy sofort. Sie darf nicht das Ende deiner echten Entsperr-PIN sein.</string>
+    <string name="guard_password_title">Notfall-Passwort</string>
+    <string name="guard_password_desc">Wie die Notfall-PIN, aber mit Buchstaben, Ziffern und Sonderzeichen, für ein Handy mit Passwort statt PIN. Das letzte Zeichen kann Android dem Wächter nicht rechtzeitig zeigen. Darum löscht sich das Handy, sobald alle Zeichen bis auf das letzte stimmen und irgendein letztes Zeichen getippt wird. Experimentell: Ob es funktioniert, hängt vom Handy ab.</string>
+    <string name="guard_password_input_label">Notfall-Passwort</string>
+    <string name="guard_password_min_hint">Mindestens %1$d Zeichen.</string>
+    <string name="guard_real_password_label">Dein echtes Entsperr-Passwort</string>
+    <string name="guard_real_secret_hint">Nur zur Sicherheitsprüfung, wird nicht gespeichert. So wird verhindert, dass dein normales Entsperren das Handy löscht.</string>
+    <string name="guard_secret_saved_state">Gespeichert</string>
+    <string name="guard_secret_not_saved_state">Noch nichts gespeichert</string>
+    <string name="guard_secret_save">Speichern</string>
+    <string name="guard_secret_clear">Entfernen</string>
+    <string name="guard_secret_saved">Gespeichert.</string>
+    <string name="guard_secret_cleared">Entfernt.</string>
+    <string name="guard_secret_err_short">Zu kurz.</string>
+    <string name="guard_secret_err_ends_real">Nicht gespeichert: Dieser Code (oder bei einem Passwort sein Anfang) kommt in deiner echten PIN bzw. deinem echten Passwort vor. Dein normales Entsperren könnte das Handy löschen. Wähle etwas anderes.</string>
+    <string name="guard_secret_err_real_missing">Bitte gib zur Sicherheit auch deine echte PIN bzw. dein echtes Passwort ein.</string>
+    <string name="deadman_invalid">Bitte 1–1440 Stunden bzw. 1–60 Tage eingeben.</string>
+    <string name="deadman_preview">Wenn du jetzt aktivierst, wird das Handy am %1$s gelöscht, falls du es bis dahin nicht entsperrst.</string>
+    <string name="deadman_activate">Inaktivitäts-Löschung aktivieren</string>
+    <string name="deadman_apply">Neuen Zeitraum übernehmen</string>
+    <string name="deadman_deactivate">Ausschalten</string>
+    <string name="deadman_confirm_title">Inaktivitäts-Löschung aktivieren?</string>
+    <string name="deadman_confirm_body">Wenn du dein Handy bis zum %1$s nicht entsperrst, wird es unwiderruflich gelöscht. Jedes Entsperren setzt den Countdown zurück.</string>
+    <string name="deadman_confirm_yes">Ja, aktivieren</string>
+    <string name="action_cancel">Abbrechen</string>
+    <string name="deadman_status_last_unlock">Letztes Entsperren: %1$s</string>
+    <string name="deadman_status_deadline">Löschung am: %1$s</string>
+    <string name="scheduled_confirm_title">Löschung wirklich planen?</string>
+    <string name="scheduled_confirm_body">Am %1$s wird das Handy unwiderruflich und ohne Vorwarnung gelöscht.</string>
+    <string name="scheduled_confirm_yes">Ja, planen</string>
+    <string name="debug_status_title">So steht es gerade</string>
+    <string name="debug_status_admin">Geräteadmin</string>
+    <string name="debug_status_guard">Wächter</string>
+    <string name="debug_status_deadman">Inaktivitäts-Löschung</string>
+    <string name="debug_status_scheduled">Geplante Löschung</string>
+    <string name="debug_status_battery">Akku-Ausnahme</string>
+    <string name="debug_status_testmode">Testmodus</string>
+    <string name="debug_status_deadman_on">AN – Löschung am %1$s</string>
+    <string name="debug_status_scheduled_on">AN – am %1$s</string>
+    <string name="debug_yes">ja</string>
+    <string name="debug_no">nein</string>
+    <string name="debug_legend_title">So liest du das Protokoll</string>
+    <string name="debug_legend_body" formatted="false">Jede Zeile hat vier Spalten: Uhrzeit | Bereich | Was | Einzelheiten.\n\nEINGESCHALTET / AUSGESCHALTET: Du hast eine Funktion ein- oder ausgeschaltet.\nBEREIT: Wecker oder Wächter sind eingerichtet und warten.\nAUSGELÖST: Etwas ist passiert, das zum Löschen führen könnte.\nENTSCHEIDUNG: Ergebnis der Prüfung, entweder „LÖSCHEN“ oder „Keine Löschung“ mit Begründung.\nANGEFORDERT / TESTMODUS / AUSGEFÜHRT: Das Löschen selbst. Im Testmodus passiert es nur zum Schein.\nEREIGNIS: Zur Information (Neustart, Entsperren, ...).\nWARNUNG / FEHLER: Etwas stimmt nicht.\n\nEin gelungener Test sieht so aus: AUSGELÖST, dann ENTSCHEIDUNG: LÖSCHEN, dann ANGEFORDERT, dann TESTMODUS.</string>
+    <string name="guard_open_app_info">App-Info öffnen</string>
+    <string name="guard_password_show_warn">„Passwörter anzeigen“ ist AUS. Ohne diese Android-Einstellung kann das Notfall-Passwort nicht erkannt werden. Tippe auf „Öffnen“ und schalte unter Einstellungen → Datenschutz „Passwörter anzeigen“ ein (bei manchen Handys „Passwörter für Touchscreen anzeigen“).</string>
+    <string name="guard_password_resave">Dieses Passwort wurde mit einer älteren Version gespeichert und löst so nicht aus. Bitte einmal neu speichern.</string>
+    <string name="dash_version">Version %1$s (%2$d)</string>
 </resources>
