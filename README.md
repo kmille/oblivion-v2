@@ -42,12 +42,6 @@ reduced, hardened version.
 - **A readable log and a test mode** (debug builds): see [docs/TESTING.md](docs/TESTING.md).
 - **Screen capture is allowed** (no `FLAG_SECURE`), so demos with scrcpy work. See *Known limitations*.
 
-# How does it look like?
-
-Check out this walkthrough:
-
-<img src="demo.gif" alt="Demo" width="70%">
-
 # How to use/build it?
 
 1) Create this Dockerfile
