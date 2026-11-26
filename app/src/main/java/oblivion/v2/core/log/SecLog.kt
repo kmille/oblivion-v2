@@ -4,46 +4,39 @@ import android.util.Log
 import oblivion.v2.BuildConfig
 
 /**
- * Logger sécurisé pour Oblivion.
+ * Developer messages (technical detail, stack traces). They are NOT part of the
+ * readable Oblivion log ([OLog]) and are neither shown in the app nor written
+ * to its log file; they only go to logcat under their own tag, `OblivionDev`.
  *
- * Tous les logs de niveau DEBUG/INFO/VERBOSE ne sont émis qu'en build debug.
- * En release, ces appels sont des no-op → rien n'est écrit dans logcat.
- *
- * Les logs d'ERREUR sont conservés en release (utile pour diagnostiquer
- * les crashes via Play Console vitals ou les rapports utilisateur), mais
- * attention à ne jamais passer de données sensibles (keyword, phrase,
- * numéro) dans les messages d'erreur.
- *
- * Usage : remplacer `Log.d(TAG, "...")` par `SecLog.d(TAG, "...")`.
+ * Debug / info / warn calls compile away in release builds, so a release APK
+ * leaves nothing in logcat for a forensic tool to pick up. Errors are kept so
+ * that crash reports stay usable, which means error messages must NEVER carry
+ * a PIN, a password or a phone number.
  */
 object SecLog {
+    const val DEV_TAG = "OblivionDev"
 
     inline fun d(tag: String, msg: String) {
-        if (BuildConfig.DEBUG) Log.d(tag, msg)
+        if (BuildConfig.DEBUG) Log.d(DEV_TAG, "[$tag] $msg")
     }
 
     inline fun i(tag: String, msg: String) {
-        if (BuildConfig.DEBUG) Log.i(tag, msg)
-    }
-
-    inline fun v(tag: String, msg: String) {
-        if (BuildConfig.DEBUG) Log.v(tag, msg)
+        if (BuildConfig.DEBUG) Log.i(DEV_TAG, "[$tag] $msg")
     }
 
     inline fun w(tag: String, msg: String) {
-        if (BuildConfig.DEBUG) Log.w(tag, msg)
+        if (BuildConfig.DEBUG) Log.w(DEV_TAG, "[$tag] $msg")
     }
 
     inline fun w(tag: String, msg: String, t: Throwable) {
-        if (BuildConfig.DEBUG) Log.w(tag, msg, t)
+        if (BuildConfig.DEBUG) Log.w(DEV_TAG, "[$tag] $msg", t)
     }
 
-    // Les erreurs sont toujours loguées (mais ne passez PAS de données sensibles).
     inline fun e(tag: String, msg: String) {
-        Log.e(tag, msg)
+        Log.e(DEV_TAG, "[$tag] $msg")
     }
 
     inline fun e(tag: String, msg: String, t: Throwable) {
-        Log.e(tag, msg, t)
+        Log.e(DEV_TAG, "[$tag] $msg", t)
     }
 }
