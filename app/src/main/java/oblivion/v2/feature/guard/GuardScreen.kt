@@ -3,10 +3,8 @@ package oblivion.v2.feature.guard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -14,7 +12,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -23,7 +20,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,17 +45,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import oblivion.v2.R
 import oblivion.v2.core.guard.GuardConfig
+import oblivion.v2.core.guard.SecretConfig
+import oblivion.v2.ui.settings.SettingsLinks
 
-/**
- * Écran de configuration du Garde-clefs (Étape 2C).
- *
- * 5 sections :
- *  1. État global : toggle master + statut Accessibility
- *  2. Type A : mot de passe de détresse → wipe
- *  3. Type B : longueur-piège → wipe
- *  4. EMERGENCY : mot de passe d'urgence → wipe
- *  5. Tentatives échouées : seuil + compteur courant
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GuardScreen(
@@ -68,11 +56,9 @@ fun GuardScreen(
 ) {
     val config by vm.config.collectAsStateWithLifecycle()
     val accessibilityEnabled by vm.accessibilityEnabled.collectAsStateWithLifecycle()
-    val failedCount by vm.failedAttemptsCount.collectAsStateWithLifecycle()
+    val showPasswordOk by vm.showPasswordOk.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
 
-    // Rafraîchit l'état (Accessibility + compteur) quand l'utilisateur revient
-    // d'un écran système (ex. après avoir activé le service d'accessibilité).
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -114,36 +100,23 @@ fun GuardScreen(
                 onOpenAccessibility = {
                     runCatching { ctx.startActivity(vm.openAccessibilitySettingsIntent()) }
                 },
+                onOpenAppInfo = { SettingsLinks.openAppInfo(ctx) },
             )
 
-            TypeASection(
-                enabled = config.typeAEnabled,
-                configured = config.typeAHash.isNotEmpty(),
-                onToggle = vm::setTypeAEnabled,
-                onSetPin = vm::setTypeAPin,
+            SecretSection(
+                kind = GuardViewModel.Kind.PIN,
+                secret = config.pin,
+                onToggle = vm::setPinEnabled,
+                onSave = { secret, real -> vm.saveSecret(GuardViewModel.Kind.PIN, secret, real) },
             )
 
-            TypeBSection(
-                enabled = config.typeBEnabled,
-                length = config.typeBLength,
-                onToggle = vm::setTypeBEnabled,
-                onLengthChange = vm::setTypeBLength,
-            )
-
-            EmergencySection(
-                enabled = config.emergencyEnabled,
-                configured = config.emergencyHash.isNotEmpty(),
-                onToggle = vm::setEmergencyEnabled,
-                onSetPin = vm::setEmergencyPin,
-            )
-
-            FailedAttemptsSection(
-                enabled = config.failedAttemptsEnabled,
-                threshold = config.failedAttemptsThreshold,
-                currentCount = failedCount,
-                onToggle = vm::setFailedAttemptsEnabled,
-                onThresholdChange = vm::setFailedAttemptsThreshold,
-                onRefreshCount = vm::refreshFailedAttemptsCount,
+            SecretSection(
+                kind = GuardViewModel.Kind.PASSWORD,
+                secret = config.password,
+                onToggle = vm::setPasswordEnabled,
+                onSave = { secret, real -> vm.saveSecret(GuardViewModel.Kind.PASSWORD, secret, real) },
+                showPasswordOk = showPasswordOk,
+                onOpenShowPassword = { SettingsLinks.openShowPassword(ctx) },
             )
         }
     }
@@ -155,6 +128,7 @@ private fun MasterSection(
     accessibilityEnabled: Boolean,
     onMasterToggle: (Boolean) -> Unit,
     onOpenAccessibility: () -> Unit,
+    onOpenAppInfo: () -> Unit,
 ) {
     Card {
         Column(
@@ -196,56 +170,45 @@ private fun MasterSection(
             ) {
                 Text(text = stringResource(R.string.guard_open_accessibility))
             }
+            if (!accessibilityEnabled) {
+                // Sideloaded apps: the accessibility switch is greyed out until
+                // "Allow restricted settings" is chosen in the app info menu.
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onOpenAppInfo,
+                ) {
+                    Text(text = stringResource(R.string.guard_open_app_info))
+                }
+            }
         }
     }
 }
 
+/**
+ * One duress code: the PIN (digits) or the password (any characters). Both work
+ * the same way; they differ in the allowed characters and in the texts.
+ */
 @Composable
-private fun TypeASection(
-    enabled: Boolean,
-    configured: Boolean,
+private fun SecretSection(
+    kind: GuardViewModel.Kind,
+    secret: SecretConfig,
     onToggle: (Boolean) -> Unit,
-    onSetPin: (String) -> Unit,
+    onSave: (secret: String, realSecret: String) -> GuardViewModel.SaveResult,
+    showPasswordOk: Boolean = true,
+    onOpenShowPassword: () -> Unit = {},
 ) {
-    PinSection(
-        title = stringResource(R.string.guard_type_a_title),
-        description = stringResource(R.string.guard_type_a_desc),
-        enabled = enabled,
-        configured = configured,
-        onToggle = onToggle,
-        onSetPin = onSetPin,
-    )
-}
+    val isPassword = kind == GuardViewModel.Kind.PASSWORD
+    var secretInput by remember { mutableStateOf("") }
+    var realSecretInput by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf<GuardViewModel.SaveResult?>(null) }
 
-@Composable
-private fun EmergencySection(
-    enabled: Boolean,
-    configured: Boolean,
-    onToggle: (Boolean) -> Unit,
-    onSetPin: (String) -> Unit,
-) {
-    PinSection(
-        title = stringResource(R.string.guard_emergency_title),
-        description = stringResource(R.string.guard_emergency_desc),
-        enabled = enabled,
-        configured = configured,
-        onToggle = onToggle,
-        onSetPin = onSetPin,
+    // PIN: digits only. Password: everything the keyboard offers.
+    val accept: (String) -> String = { text ->
+        if (isPassword) text.take(MAX_INPUT_LENGTH) else text.filter(Char::isDigit).take(MAX_INPUT_LENGTH)
+    }
+    val keyboard = KeyboardOptions(
+        keyboardType = if (isPassword) KeyboardType.Password else KeyboardType.NumberPassword,
     )
-}
-
-/** Section générique pour un PIN-based detector (Type A ou EMERGENCY). */
-@Composable
-private fun PinSection(
-    title: String,
-    description: String,
-    enabled: Boolean,
-    configured: Boolean,
-    onToggle: (Boolean) -> Unit,
-    onSetPin: (String) -> Unit,
-) {
-    var pinInput by remember { mutableStateOf("") }
-    val canEnable = configured || pinInput.length >= GuardConfig.MIN_SECRET_LENGTH
 
     Card {
         Column(
@@ -254,68 +217,117 @@ private fun PinSection(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = title,
+                    text = stringResource(if (isPassword) R.string.guard_password_title else R.string.guard_pin_title),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
                 Switch(
-                    checked = enabled,
-                    enabled = canEnable,
+                    checked = secret.enabled,
+                    enabled = secret.configured,
                     onCheckedChange = onToggle,
                 )
             }
             Text(
-                text = description,
+                text = stringResource(if (isPassword) R.string.guard_password_desc else R.string.guard_pin_desc),
                 style = MaterialTheme.typography.bodySmall,
             )
+            if (isPassword && secret.configured && secret.prefixHash.isEmpty()) {
+                // Saved by an earlier version: without the prefix hash it cannot trigger.
+                Text(
+                    text = stringResource(R.string.guard_password_resave),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            if (isPassword && !showPasswordOk) {
+                // Only the password needs Android's "Show passwords"; the PIN does not.
+                Text(
+                    text = stringResource(R.string.guard_password_show_warn),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.Bold,
+                )
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onOpenShowPassword,
+                ) {
+                    Text(text = stringResource(R.string.dash_warn_open_settings))
+                }
+            }
             Text(
-                text = stringResource(
-                    if (configured) R.string.guard_pin_configured
-                    else R.string.guard_pin_not_configured
-                ),
+                text = stringResource(if (secret.configured) R.string.guard_secret_saved_state else R.string.guard_secret_not_saved_state),
                 style = MaterialTheme.typography.bodySmall,
-                color = if (configured) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.error,
+                color = if (secret.configured) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
             )
 
             OutlinedTextField(
-                value = pinInput,
-                onValueChange = { pinInput = it.take(32) },
-                label = { Text(stringResource(R.string.guard_pin_input_label)) },
+                value = secretInput,
+                onValueChange = { secretInput = accept(it); result = null },
+                label = { Text(stringResource(if (isPassword) R.string.guard_password_input_label else R.string.guard_pin_input_label)) },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                keyboardOptions = keyboard,
                 modifier = Modifier.fillMaxWidth(),
                 supportingText = {
                     Text(
                         text = stringResource(
-                            R.string.guard_pin_min_hint,
+                            if (isPassword) R.string.guard_password_min_hint else R.string.guard_pin_min_hint,
                             GuardConfig.MIN_SECRET_LENGTH,
-                        )
+                        ),
                     )
                 },
             )
 
+            OutlinedTextField(
+                value = realSecretInput,
+                onValueChange = { realSecretInput = accept(it); result = null },
+                label = { Text(stringResource(if (isPassword) R.string.guard_real_password_label else R.string.guard_real_pin_label)) },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = keyboard,
+                modifier = Modifier.fillMaxWidth(),
+                supportingText = { Text(text = stringResource(R.string.guard_real_secret_hint)) },
+            )
+
+            result?.let { saveResult ->
+                val (message, isError) = when (saveResult) {
+                    GuardViewModel.SaveResult.SAVED -> R.string.guard_secret_saved to false
+                    GuardViewModel.SaveResult.CLEARED -> R.string.guard_secret_cleared to false
+                    GuardViewModel.SaveResult.TOO_SHORT -> R.string.guard_secret_err_short to true
+                    GuardViewModel.SaveResult.ENDS_REAL_SECRET -> R.string.guard_secret_err_ends_real to true
+                    GuardViewModel.SaveResult.REAL_SECRET_MISSING -> R.string.guard_secret_err_real_missing to true
+                }
+                Text(
+                    text = stringResource(message),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                )
+            }
+
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(
                     onClick = {
-                        if (pinInput.length >= GuardConfig.MIN_SECRET_LENGTH) {
-                            onSetPin(pinInput)
-                            pinInput = ""
+                        result = onSave(secretInput, realSecretInput)
+                        if (result == GuardViewModel.SaveResult.SAVED) {
+                            secretInput = ""
+                            realSecretInput = ""
                         }
                     },
-                    enabled = pinInput.length >= GuardConfig.MIN_SECRET_LENGTH,
+                    enabled = secretInput.isNotEmpty(),
                 ) {
-                    Text(stringResource(R.string.guard_pin_save))
+                    Text(stringResource(R.string.guard_secret_save))
                 }
-                if (configured) {
+                if (secret.configured) {
                     TextButton(
                         onClick = {
-                            onSetPin("")
-                            pinInput = ""
+                            result = onSave("", "")
+                            secretInput = ""
+                            realSecretInput = ""
                         },
                     ) {
-                        Text(stringResource(R.string.guard_pin_clear))
+                        Text(stringResource(R.string.guard_secret_clear))
                     }
                 }
             }
@@ -323,123 +335,4 @@ private fun PinSection(
     }
 }
 
-@Composable
-private fun TypeBSection(
-    enabled: Boolean,
-    length: Int,
-    onToggle: (Boolean) -> Unit,
-    onLengthChange: (Int) -> Unit,
-) {
-    val display = length.coerceAtLeast(GuardConfig.MIN_TRAP_LENGTH)
-    Card {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.guard_type_b_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                Switch(
-                    checked = enabled,
-                    onCheckedChange = onToggle,
-                )
-            }
-            Text(
-                text = stringResource(R.string.guard_type_b_desc),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Text(
-                text = stringResource(R.string.guard_type_b_warning),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.guard_type_b_length, display),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Slider(
-                value = display.toFloat(),
-                onValueChange = { onLengthChange(it.toInt()) },
-                valueRange = GuardConfig.MIN_TRAP_LENGTH.toFloat()..20f,
-                steps = 20 - GuardConfig.MIN_TRAP_LENGTH - 1,
-            )
-        }
-    }
-}
-
-@Composable
-private fun FailedAttemptsSection(
-    enabled: Boolean,
-    threshold: Int,
-    currentCount: Int,
-    onToggle: (Boolean) -> Unit,
-    onThresholdChange: (Int) -> Unit,
-    onRefreshCount: () -> Unit,
-) {
-    val displayThreshold = threshold.coerceAtLeast(GuardConfig.MIN_FAILED_ATTEMPTS)
-    Card {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.guard_failed_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                Switch(
-                    checked = enabled,
-                    onCheckedChange = onToggle,
-                )
-            }
-            Text(
-                text = stringResource(R.string.guard_failed_desc),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Text(
-                text = stringResource(R.string.guard_failed_threshold, displayThreshold),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Slider(
-                value = displayThreshold.toFloat(),
-                onValueChange = { onThresholdChange(it.toInt()) },
-                valueRange = GuardConfig.MIN_FAILED_ATTEMPTS.toFloat()..30f,
-                steps = 30 - GuardConfig.MIN_FAILED_ATTEMPTS - 1,
-            )
-            Divider()
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = if (currentCount > 0) {
-                        MaterialTheme.colorScheme.errorContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    }
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.guard_failed_current,
-                            currentCount,
-                            displayThreshold,
-                        ),
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = onRefreshCount) {
-                        Text(stringResource(R.string.guard_failed_refresh))
-                    }
-                }
-            }
-        }
-    }
-}
+private const val MAX_INPUT_LENGTH = 64

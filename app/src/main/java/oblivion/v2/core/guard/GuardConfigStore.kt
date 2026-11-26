@@ -5,165 +5,110 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import oblivion.v2.core.crypto.PinHasher
+import oblivion.v2.core.log.Feature
+import oblivion.v2.core.log.OLog
 import oblivion.v2.core.prefs.SecurePrefs
 
-/**
- * Lecture / écriture de la [GuardConfig] + compteur de tentatives échouées,
- * dans [SecurePrefs] (EncryptedSharedPreferences).
- *
- * Expose aussi un [StateFlow] pour que l'UI et l'AccessibilityService
- * observent les changements en temps réel.
- */
 class GuardConfigStore(private val securePrefs: SecurePrefs) {
-
     private val prefs get() = securePrefs.prefs
 
-    private val _config = MutableStateFlow(loadInternal())
+    private val _config = MutableStateFlow(read())
     val config: StateFlow<GuardConfig> = _config.asStateFlow()
 
-    /** Charge la config stockée (synchrone, pour init rapide au démarrage). */
     fun load(): GuardConfig = _config.value
 
-    /** Sauvegarde la config et met à jour le flow. */
     fun save(config: GuardConfig) {
+        val before = _config.value
         prefs.edit {
             putBoolean(K_MASTER_ENABLED, config.masterEnabled)
-
-            putBoolean(K_TYPE_A_ENABLED, config.typeAEnabled)
-            putString(K_TYPE_A_HASH, config.typeAHash)
-            putString(K_TYPE_A_SALT, config.typeASalt)
-
-            putBoolean(K_TYPE_B_ENABLED, config.typeBEnabled)
-            putInt(K_TYPE_B_LENGTH, config.typeBLength)
-
-            putBoolean(K_EMERGENCY_ENABLED, config.emergencyEnabled)
-            putString(K_EMERGENCY_HASH, config.emergencyHash)
-            putString(K_EMERGENCY_SALT, config.emergencySalt)
-
-            putBoolean(K_FAILED_ATTEMPTS_ENABLED, config.failedAttemptsEnabled)
-            putInt(K_FAILED_ATTEMPTS_THRESHOLD, config.failedAttemptsThreshold)
+            write(PIN_KEYS, config.pin)
+            write(PASSWORD_KEYS, config.password)
         }
         _config.value = config
+        logChanges(before, config)
     }
 
-    /**
-     * Configure le PIN / mot de passe de détresse du Type A.
-     * Génère un sel frais et stocke le hash.  Passe [pin] = "" pour
-     * effacer et désactiver Type A.
-     */
-    fun setTypeAPin(pin: String) {
-        val current = load()
-        val next = if (pin.isEmpty()) {
-            current.copy(typeAEnabled = false, typeAHash = "", typeASalt = "")
-        } else {
-            val salt = PinHasher.newSalt()
-            current.copy(
-                typeAEnabled = true,
-                typeAHash = PinHasher.hash(pin, salt),
-                typeASalt = salt,
-            )
-        }
-        save(next)
+    /** Stores a new duress PIN; an empty [pin] removes it. */
+    fun setPin(pin: String) {
+        save(load().copy(pin = hashed(pin)))
     }
 
-    /** Idem pour EMERGENCY. */
-    fun setEmergencyPin(pin: String) {
-        val current = load()
-        val next = if (pin.isEmpty()) {
-            current.copy(emergencyEnabled = false, emergencyHash = "", emergencySalt = "")
-        } else {
-            val salt = PinHasher.newSalt()
-            current.copy(
-                emergencyEnabled = true,
-                emergencyHash = PinHasher.hash(pin, salt),
-                emergencySalt = salt,
-            )
-        }
-        save(next)
+    /** Stores a new duress password; an empty [password] removes it. */
+    fun setPassword(password: String) {
+        save(load().copy(password = hashed(password, withPrefix = true)))
     }
 
-    // ── Compteur de tentatives échouées ─────────────────────────────────────
-
-    /** Renvoie la valeur actuelle du compteur (nombre d'échecs cumulés). */
-    fun getFailedAttemptsCount(): Int =
-        prefs.getInt(K_FAILED_ATTEMPTS_COUNT, 0)
-
-    /** Incrémente le compteur et renvoie la nouvelle valeur. */
-    fun incrementFailedAttemptsCount(): Int {
-        val next = getFailedAttemptsCount() + 1
-        prefs.edit { putInt(K_FAILED_ATTEMPTS_COUNT, next) }
-        return next
+    private fun hashed(secret: String, withPrefix: Boolean = false): SecretConfig {
+        if (secret.isEmpty()) return SecretConfig()
+        val salt = PinHasher.newSalt()
+        return SecretConfig(
+            enabled = true,
+            hash = PinHasher.hash(secret, salt),
+            salt = salt,
+            length = secret.length,
+            prefixHash = if (withPrefix) PinHasher.hash(secret.dropLast(1), salt) else "",
+        )
     }
 
-    /** Remise à zéro (à appeler au déverrouillage réussi). */
-    fun resetFailedAttemptsCount() {
-        prefs.edit { putInt(K_FAILED_ATTEMPTS_COUNT, 0) }
-    }
-
-    // ── Flag "armed" : détection de révocation de l'AccessibilityService ────
-    //
-    // On persiste ce flag quand on observe que :
-    //   masterEnabled == true  &&  GuardAccessibilityService effectivement
-    //   connecté au système.
-    //
-    // Plus tard, si on constate que `masterEnabled == true` mais que le
-    // service n'est plus activé côté système, on en déduit une révocation
-    // (user ou attaquant qui a désactivé le service dans Paramètres →
-    // Accessibilité) et on déclenche un wipe.
-    //
-    // Ce flag est seulement remis à `false` quand l'utilisateur désactive
-    // explicitement `masterEnabled` depuis l'app (désarmement légitime).
-
-    /** `true` si le garde a été vu actif et que sa désactivation doit déclencher un wipe. */
-    fun isArmed(): Boolean = prefs.getBoolean(K_GUARD_ARMED, false)
-
-    /** Marque le garde comme armé (appeler quand le service se connecte avec masterEnabled=true). */
-    fun markArmed() {
-        if (!prefs.getBoolean(K_GUARD_ARMED, false)) {
-            prefs.edit { putBoolean(K_GUARD_ARMED, true) }
-        }
-    }
-
-    /** Désarme (appeler quand l'utilisateur désactive masterEnabled dans l'app). */
-    fun markDisarmed() {
-        if (prefs.getBoolean(K_GUARD_ARMED, false)) {
-            prefs.edit { putBoolean(K_GUARD_ARMED, false) }
-        }
-    }
-
-    // ── Interne ─────────────────────────────────────────────────────────────
-
-    private fun loadInternal(): GuardConfig = GuardConfig(
+    private fun read() = GuardConfig(
         masterEnabled = prefs.getBoolean(K_MASTER_ENABLED, false),
-        typeAEnabled = prefs.getBoolean(K_TYPE_A_ENABLED, false),
-        typeAHash = prefs.getString(K_TYPE_A_HASH, "").orEmpty(),
-        typeASalt = prefs.getString(K_TYPE_A_SALT, "").orEmpty(),
-        typeBEnabled = prefs.getBoolean(K_TYPE_B_ENABLED, false),
-        typeBLength = prefs.getInt(K_TYPE_B_LENGTH, 0),
-        emergencyEnabled = prefs.getBoolean(K_EMERGENCY_ENABLED, false),
-        emergencyHash = prefs.getString(K_EMERGENCY_HASH, "").orEmpty(),
-        emergencySalt = prefs.getString(K_EMERGENCY_SALT, "").orEmpty(),
-        failedAttemptsEnabled = prefs.getBoolean(K_FAILED_ATTEMPTS_ENABLED, false),
-        failedAttemptsThreshold = prefs.getInt(K_FAILED_ATTEMPTS_THRESHOLD, 10),
+        pin = readSecret(PIN_KEYS),
+        password = readSecret(PASSWORD_KEYS),
+    )
+
+    private fun readSecret(keys: SecretKeys) = SecretConfig(
+        enabled = prefs.getBoolean(keys.enabled, false),
+        hash = prefs.getString(keys.hash, "").orEmpty(),
+        salt = prefs.getString(keys.salt, "").orEmpty(),
+        length = prefs.getInt(keys.length, 0),
+        prefixHash = prefs.getString(keys.prefixHash, "").orEmpty(),
+    )
+
+    private fun android.content.SharedPreferences.Editor.write(keys: SecretKeys, secret: SecretConfig) {
+        putBoolean(keys.enabled, secret.enabled)
+        putString(keys.hash, secret.hash)
+        putString(keys.salt, secret.salt)
+        putInt(keys.length, secret.length)
+        putString(keys.prefixHash, secret.prefixHash)
+    }
+
+    /** Logs what changed. Never the codes themselves: only "set / removed" and the length. */
+    private fun logChanges(before: GuardConfig, now: GuardConfig) {
+        if (before.masterEnabled != now.masterEnabled) {
+            if (now.masterEnabled) OLog.switchedOn(Feature.GUARD, "Hauptschalter")
+            else OLog.switchedOff(Feature.GUARD, "Hauptschalter")
+        }
+        logSecretChange("Notfall-PIN", "Ziffern", before.pin, now.pin)
+        logSecretChange("Notfall-Passwort", "Zeichen", before.password, now.password)
+    }
+
+    private fun logSecretChange(name: String, unit: String, before: SecretConfig, now: SecretConfig) {
+        when {
+            before.hash != now.hash && now.configured -> OLog.event(Feature.GUARD, "$name gespeichert (${now.length} $unit)")
+            before.hash != now.hash -> OLog.event(Feature.GUARD, "$name entfernt")
+            before.enabled != now.enabled ->
+                OLog.event(Feature.GUARD, "$name ${if (now.enabled) "eingeschaltet" else "ausgeschaltet"}")
+        }
+    }
+
+    private class SecretKeys(
+        val enabled: String,
+        val hash: String,
+        val salt: String,
+        val length: String,
+        val prefixHash: String,
     )
 
     private companion object {
         private const val K_MASTER_ENABLED = "guard.master_enabled"
 
-        private const val K_TYPE_A_ENABLED = "guard.type_a.enabled"
-        private const val K_TYPE_A_HASH = "guard.type_a.hash"
-        private const val K_TYPE_A_SALT = "guard.type_a.salt"
-
-        private const val K_TYPE_B_ENABLED = "guard.type_b.enabled"
-        private const val K_TYPE_B_LENGTH = "guard.type_b.length"
-
-        private const val K_EMERGENCY_ENABLED = "guard.emergency.enabled"
-        private const val K_EMERGENCY_HASH = "guard.emergency.hash"
-        private const val K_EMERGENCY_SALT = "guard.emergency.salt"
-
-        private const val K_FAILED_ATTEMPTS_ENABLED = "guard.failed_attempts.enabled"
-        private const val K_FAILED_ATTEMPTS_THRESHOLD = "guard.failed_attempts.threshold"
-        private const val K_FAILED_ATTEMPTS_COUNT = "guard.failed_attempts.count"
-        private const val K_GUARD_ARMED = "guard.armed"
+        // Key names are kept from earlier versions so existing settings survive an
+        // update ("type_a" = the PIN, "emergency" = the second code, now the password).
+        private val PIN_KEYS = SecretKeys(
+            "guard.type_a.enabled", "guard.type_a.hash", "guard.type_a.salt", "guard.type_a.length", "guard.type_a.prefix_hash",
+        )
+        private val PASSWORD_KEYS = SecretKeys(
+            "guard.emergency.enabled", "guard.emergency.hash", "guard.emergency.salt", "guard.emergency.length", "guard.emergency.prefix_hash",
+        )
     }
 }

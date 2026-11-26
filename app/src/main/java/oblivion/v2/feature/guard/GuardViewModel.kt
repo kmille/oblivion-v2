@@ -7,163 +7,126 @@ import android.provider.Settings
 import android.text.TextUtils
 import android.view.accessibility.AccessibilityManager
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
+import oblivion.v2.core.guard.DuressCodeRules
 import oblivion.v2.core.guard.GuardAccessibilityService
 import oblivion.v2.core.guard.GuardConfig
 import oblivion.v2.core.guard.GuardConfigStore
-import oblivion.v2.core.wipe.WipeGateway
+import oblivion.v2.core.log.Feature
+import oblivion.v2.core.log.OLog
+import oblivion.v2.core.system.SystemCheckHelper
 import javax.inject.Inject
 
-/**
- * ViewModel de l'écran Garde-clefs.
- *
- * Expose :
- *  - la [GuardConfig] courante (observée depuis [GuardConfigStore])
- *  - l'état du service d'accessibilité (activé au niveau système ou pas)
- *  - le compteur courant de tentatives échouées (lu depuis DPM, donc piloté
- *    par le système : fiable, pas besoin d'annonces accessibility)
- *
- * Fournit :
- *  - toggles master + 4 détecteurs
- *  - écriture des PINs (hashage transparent dans le store)
- *  - réglage de la longueur-piège et du seuil de tentatives
- *  - Intent pour ouvrir les réglages d'accessibilité
- *
- * NOTE : depuis l'intégration de `setMaximumFailedPasswordsForWipe`,
- * c'est Android qui compte les échecs PIN et déclenche le wipe natif.  Le
- * ViewModel ne fait que lire le compteur pour l'affichage.
- */
 @HiltViewModel
 class GuardViewModel @Inject constructor(
     app: Application,
     private val store: GuardConfigStore,
-    private val wipeGateway: WipeGateway,
+    private val systemCheck: SystemCheckHelper,
 ) : AndroidViewModel(app) {
-
     val config: StateFlow<GuardConfig> = store.config
 
     private val _accessibilityEnabled = MutableStateFlow(computeAccessibilityEnabled())
     val accessibilityEnabled: StateFlow<Boolean> = _accessibilityEnabled.asStateFlow()
 
-    private val _failedAttemptsCount = MutableStateFlow(wipeGateway.getCurrentFailedAttempts())
-    val failedAttemptsCount: StateFlow<Int> = _failedAttemptsCount.asStateFlow()
+    private val _showPasswordOk = MutableStateFlow(systemCheck.isShowPasswordEnabled())
 
-    init {
-        store.config
-            .onEach { _failedAttemptsCount.value = wipeGateway.getCurrentFailedAttempts() }
-            .launchIn(viewModelScope)
-    }
+    /** Android's "Show passwords" setting; only the duress PASSWORD needs it. */
+    val showPasswordOk: StateFlow<Boolean> = _showPasswordOk.asStateFlow()
 
     fun refreshRuntimeState() {
         _accessibilityEnabled.value = computeAccessibilityEnabled()
-        _failedAttemptsCount.value = wipeGateway.getCurrentFailedAttempts()
+        _showPasswordOk.value = systemCheck.isShowPasswordEnabled()
     }
 
-    // ── Master ──────────────────────────────────────────────────────────────
+    // --- Switches --------------------------------------------------------------
 
     fun setMasterEnabled(enabled: Boolean) {
         store.save(config.value.copy(masterEnabled = enabled))
     }
 
-    // ── Type A ──────────────────────────────────────────────────────────────
-
-    fun setTypeAEnabled(enabled: Boolean) {
+    fun setPinEnabled(enabled: Boolean) {
         val current = config.value
-        if (enabled && current.typeAHash.isEmpty()) {
-            // On n'active pas sans PIN défini
-            return
-        }
-        store.save(current.copy(typeAEnabled = enabled))
+        if (enabled && !current.pin.configured) return
+        store.save(current.copy(pin = current.pin.copy(enabled = enabled)))
     }
 
-    /** `pin` vide efface et désactive Type A. */
-    fun setTypeAPin(pin: String) {
-        store.setTypeAPin(pin)
-    }
-
-    // ── Type B ──────────────────────────────────────────────────────────────
-
-    fun setTypeBEnabled(enabled: Boolean) {
+    fun setPasswordEnabled(enabled: Boolean) {
         val current = config.value
-        if (enabled && current.typeBLength < GuardConfig.MIN_TRAP_LENGTH) return
-        store.save(current.copy(typeBEnabled = enabled))
+        if (enabled && !current.password.configured) return
+        store.save(current.copy(password = current.password.copy(enabled = enabled)))
     }
 
-    fun setTypeBLength(length: Int) {
-        val safe = length.coerceAtLeast(GuardConfig.MIN_TRAP_LENGTH)
-        store.save(config.value.copy(typeBLength = safe))
-    }
+    // --- Duress PIN / password -----------------------------------------------
 
-    // ── EMERGENCY ───────────────────────────────────────────────────────────
+    enum class Kind { PIN, PASSWORD }
 
-    fun setEmergencyEnabled(enabled: Boolean) {
-        val current = config.value
-        if (enabled && current.emergencyHash.isEmpty()) return
-        store.save(current.copy(emergencyEnabled = enabled))
-    }
+    enum class SaveResult {
+        SAVED,
+        CLEARED,
+        TOO_SHORT,
 
-    fun setEmergencyPin(pin: String) {
-        store.setEmergencyPin(pin)
-    }
+        /** The duress code equals, or is the ending of, the real unlock PIN / password. */
+        ENDS_REAL_SECRET,
 
-    // ── Failed attempts (politique système via DPM) ─────────────────────────
-
-    fun setFailedAttemptsEnabled(enabled: Boolean) {
-        val current = config.value
-        if (enabled && current.failedAttemptsThreshold < GuardConfig.MIN_FAILED_ATTEMPTS) return
-        store.save(current.copy(failedAttemptsEnabled = enabled))
-    }
-
-    fun setFailedAttemptsThreshold(threshold: Int) {
-        val safe = threshold.coerceAtLeast(GuardConfig.MIN_FAILED_ATTEMPTS)
-        store.save(config.value.copy(failedAttemptsThreshold = safe))
+        /** The field for the real unlock PIN / password was left empty. */
+        REAL_SECRET_MISSING,
     }
 
     /**
-     * Le compteur système ne peut pas être remis à zéro par notre app — seul
-     * un déverrouillage réussi le fait.  Cette méthode rafraîchit l'affichage.
+     * Saves a duress PIN or password; an empty [secret] removes it.
+     *
+     * Safety check against accidental wipes: the guard compares the LAST characters
+     * typed on the lock screen with the duress code. If the duress code is the
+     * ending of the real PIN (real 981234, duress 1234), every normal unlock would
+     * wipe the phone. So the user types the real PIN / password once. It is only
+     * compared here: never stored, never logged.
      */
-    fun refreshFailedAttemptsCount() {
-        _failedAttemptsCount.value = wipeGateway.getCurrentFailedAttempts()
+    fun saveSecret(kind: Kind, secret: String, realSecret: String): SaveResult {
+        if (secret.isEmpty()) {
+            setSecret(kind, "")
+            return SaveResult.CLEARED
+        }
+        if (secret.length < GuardConfig.MIN_SECRET_LENGTH) return SaveResult.TOO_SHORT
+        if (realSecret.isEmpty()) return SaveResult.REAL_SECRET_MISSING
+        if (DuressCodeRules.conflictsWithRealSecret(isPassword = kind == Kind.PASSWORD, secret, realSecret)) {
+            OLog.warn(Feature.GUARD, "${kind.label} abgelehnt: sie würde beim normalen Entsperren auslösen (Überschneidung mit der echten PIN / dem echten Passwort)")
+            return SaveResult.ENDS_REAL_SECRET
+        }
+        setSecret(kind, secret)
+        return SaveResult.SAVED
     }
 
-    // ── Accessibility helpers ───────────────────────────────────────────────
+    private fun setSecret(kind: Kind, secret: String) = when (kind) {
+        Kind.PIN -> store.setPin(secret)
+        Kind.PASSWORD -> store.setPassword(secret)
+    }
+
+    private val Kind.label: String get() = if (this == Kind.PIN) "Notfall-PIN" else "Notfall-Passwort"
+
+    // --- Accessibility service state ----------------------------------------
 
     fun openAccessibilitySettingsIntent(): Intent =
-        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     private fun computeAccessibilityEnabled(): Boolean {
-        val ctx = getApplication<Application>()
-        // Méthode 1 : Settings.Secure ENABLED_ACCESSIBILITY_SERVICES (string
-        // avec les services activés séparés par ':').
+        val context = getApplication<Application>()
+
         val enabledServices = runCatching {
-            Settings.Secure.getString(
-                ctx.contentResolver,
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-            )
+            Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
         }.getOrNull().orEmpty()
-        val targetComponent = "${ctx.packageName}/" +
-            GuardAccessibilityService::class.java.name
-        val colonSplitter = TextUtils.SimpleStringSplitter(':')
-        colonSplitter.setString(enabledServices)
-        while (colonSplitter.hasNext()) {
-            if (colonSplitter.next().equals(targetComponent, ignoreCase = true)) {
-                return true
-            }
+        val ourService = "${context.packageName}/${GuardAccessibilityService::class.java.name}"
+        val splitter = TextUtils.SimpleStringSplitter(':').apply { setString(enabledServices) }
+        while (splitter.hasNext()) {
+            if (splitter.next().equals(ourService, ignoreCase = true)) return true
         }
-        // Méthode 2 (fallback) : AccessibilityManager
-        val am = ctx.getSystemService(Context.ACCESSIBILITY_SERVICE)
-            as? AccessibilityManager ?: return false
-        if (!am.isEnabled) return false
-        return am.getEnabledAccessibilityServiceList(0).orEmpty().any {
-            it.resolveInfo?.serviceInfo?.packageName == ctx.packageName
+
+        val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager ?: return false
+        if (!manager.isEnabled) return false
+        return manager.getEnabledAccessibilityServiceList(0).orEmpty().any {
+            it.resolveInfo?.serviceInfo?.packageName == context.packageName
         }
     }
 }

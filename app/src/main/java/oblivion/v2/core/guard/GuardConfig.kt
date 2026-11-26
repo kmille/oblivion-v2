@@ -1,68 +1,50 @@
 package oblivion.v2.core.guard
 
 /**
- * Configuration complète du Garde-clefs.
+ * One duress code: a PIN (digits) or a password (any characters) that, when typed
+ * on the lock screen, wipes the phone. Only a salted PBKDF2 hash is stored,
+ * never the code itself.
+ */
+data class SecretConfig(
+    val enabled: Boolean = false,
+    val hash: String = "",
+    val salt: String = "",
+    /** Number of characters; lets the detector check exactly one candidate per key press. */
+    val length: Int = 0,
+    /**
+     * Hash of the code WITHOUT its last character. Only the duress password uses it:
+     * on the lock screen Android shows a typed character as a dot at first and makes it
+     * readable only in the event of the NEXT key press, so the last character of a
+     * password can never be read. The guard therefore recognises the password by all
+     * characters but the last, plus any final key press.
+     */
+    val prefixHash: String = "",
+) {
+    val configured: Boolean get() = hash.isNotEmpty() && salt.isNotEmpty()
+
+    /** Switched on AND actually set up. */
+    val active: Boolean get() = enabled && configured
+}
+
+/**
+ * Settings of the lock-screen guard ("Wächter"): a duress PIN and a duress
+ * password.
  *
- * Les 4 détecteurs sont **combinables** (plusieurs actifs en même temps).
- * Si n'importe lequel matche pendant que [masterEnabled] est vrai et que
- * l'écran est verrouillé, le wipe est déclenché.
- *
- * ⚠️ Aucun PIN / mot de passe n'est stocké en clair.  Seuls les hash
- * SHA-256 + sel sont persistés (voir [oblivion.v2.core.crypto.PinHasher]).
+ * Two functions of earlier versions are gone on purpose: the "length trap" (wipe
+ * on ANY PIN of a given length) and "wipe after N wrong entries". Both could
+ * erase a phone by accident.
  */
 data class GuardConfig(
-    /** Interrupteur maître (AccessibilityService actif ?). */
     val masterEnabled: Boolean = false,
-
-    /** Type A : mot de passe de détresse #1 → wipe. */
-    val typeAEnabled: Boolean = false,
-    val typeAHash: String = "",
-    val typeASalt: String = "",
-
-    /**
-     * Type B : longueur-piège.  Si un PIN de longueur exactement
-     * [typeBLength] est saisi sur le lockscreen, wipe.
-     *
-     * Le vrai PIN de l'utilisateur DOIT avoir une longueur différente
-     * sinon il déclenchera le wipe à chaque déverrouillage.
-     */
-    val typeBEnabled: Boolean = false,
-    val typeBLength: Int = 0,
-
-    /** EMERGENCY : mot de passe d'urgence → wipe (avec buffer visible). */
-    val emergencyEnabled: Boolean = false,
-    val emergencyHash: String = "",
-    val emergencySalt: String = "",
-
-    /**
-     * Tentatives échouées : après [failedAttemptsThreshold] échecs de
-     * déverrouillage, wipe.  Le compteur se remet à 0 à chaque
-     * déverrouillage réussi.
-     */
-    val failedAttemptsEnabled: Boolean = false,
-    val failedAttemptsThreshold: Int = 10,
+    val pin: SecretConfig = SecretConfig(),
+    val password: SecretConfig = SecretConfig(),
 ) {
+    /** True when at least one duress code would actually react. */
+    val anythingActive: Boolean
+        get() = masterEnabled && (pin.active || password.active)
+
     companion object {
-        /** Longueur minimale d'un PIN / pw de détresse pour éviter les faux positifs. */
+        /** Shortest PIN / password the detector accepts. */
         const val MIN_SECRET_LENGTH: Int = 4
-
-        /** Longueur-piège minimale (Type B).  En dessous, trop de faux positifs. */
-        const val MIN_TRAP_LENGTH: Int = 4
-
-        /** Seuil min de tentatives avant wipe auto (éviter de se tirer dans le pied). */
-        const val MIN_FAILED_ATTEMPTS: Int = 3
     }
-
-    /** Sanity check utilisé par l'UI : true si la config est cohérente. */
-    fun isValid(): Boolean {
-        if (typeAEnabled && (typeAHash.isEmpty() || typeASalt.isEmpty())) return false
-        if (typeBEnabled && typeBLength < MIN_TRAP_LENGTH) return false
-        if (emergencyEnabled && (emergencyHash.isEmpty() || emergencySalt.isEmpty())) return false
-        if (failedAttemptsEnabled && failedAttemptsThreshold < MIN_FAILED_ATTEMPTS) return false
-        return true
-    }
-
-    /** true si au moins un détecteur est activé (sinon le service ne sert à rien). */
-    fun hasAnyDetectorEnabled(): Boolean =
-        typeAEnabled || typeBEnabled || emergencyEnabled || failedAttemptsEnabled
 }

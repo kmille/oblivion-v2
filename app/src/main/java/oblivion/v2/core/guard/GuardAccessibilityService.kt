@@ -7,7 +7,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import oblivion.v2.core.log.SecLog
 import android.view.accessibility.AccessibilityEvent
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -18,67 +17,57 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import oblivion.v2.core.deadman.DeadmanConfigStore
-import oblivion.v2.core.guard.detector.EmergencyDetector
-import oblivion.v2.core.guard.detector.TypeADetector
-import oblivion.v2.core.guard.detector.TypeBDetector
+import oblivion.v2.core.deadman.DeadmanScheduler
+import oblivion.v2.core.guard.detector.PasswordDetector
+import oblivion.v2.core.guard.detector.PinDetector
+import oblivion.v2.core.log.DeviceState
+import oblivion.v2.core.log.Feature
+import oblivion.v2.core.log.OLog
 import oblivion.v2.core.wipe.WipeGateway
 import javax.inject.Inject
 
 /**
- * AccessibilityService du Garde-clefs.
+ * The lock-screen guard ("Wächter"). Watches the lock screen (SystemUI only) and
+ * wipes when the duress PIN or the duress password is typed.
  *
- * Rôle :
- *  - filtrer les événements émis par `com.android.systemui` pendant que
- *    l'écran est verrouillé
- *  - maintenir à jour la liste des [GuardDetector] actifs en fonction
- *    de la [GuardConfig] (observée via StateFlow)
- *  - dispatcher chaque événement aux détecteurs actifs
- *  - déclencher un [WipeGateway.wipeNow] dès qu'un détecteur matche
- *  - reset des détecteurs à l'écran-off et remise à zéro du compteur
- *    d'échecs au déverrouillage réussi (ACTION_USER_PRESENT)
+ * It is directBootAware and its settings live in device-protected storage, so it
+ * also works on a phone that was restarted and not yet unlocked.
+ *
+ * The service NEVER wipes because it was switched off or removed. (An earlier
+ * version treated "accessibility service revoked" as a trigger; it erased phones
+ * after app updates, after the system killed the service and after plain user
+ * decisions.) If the service is off, the guard is simply inactive, and the app
+ * says so.
  */
 @AndroidEntryPoint
 class GuardAccessibilityService : AccessibilityService() {
-
     @Inject lateinit var store: GuardConfigStore
     @Inject lateinit var wipeGateway: WipeGateway
-    @Inject lateinit var revocationDetector: GuardRevocationDetector
     @Inject lateinit var deadmanConfigStore: DeadmanConfigStore
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var configJob: Job? = null
-
     private var keyguardManager: KeyguardManager? = null
 
-    /** Liste mutable (rebuild à chaque changement de config). */
     private var detectors: List<GuardDetector> = emptyList()
-    private var masterEnabled = false
+    private var guardActive = false
 
-    private val lockReceiver = object : BroadcastReceiver() {
+    // Per lock-screen session, only to prove in the log that events arrive.
+    // They never contain what was typed.
+    private var sessionEvents = 0
+    private var sessionKeyClicks = 0
+
+    private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
-                    SecLog.d(TAG, "SCREEN_OFF → reset detectors")
+                    logSession("Bildschirm aus")
                     detectors.forEach(GuardDetector::reset)
                 }
                 Intent.ACTION_USER_PRESENT -> {
-                    SecLog.d(TAG, "USER_PRESENT → reset detectors (failed-count géré par DPM)")
+                    logSession("Handy entsperrt")
                     detectors.forEach(GuardDetector::reset)
-                    // Le compteur de tentatives échouées est géré nativement
-                    // par Android (setMaximumFailedPasswordsForWipe) — il se
-                    // remet à zéro tout seul à chaque déverrouillage réussi.
-
-                    // Inactivity Wipe : tout déverrouillage réel de l'appareil
-                    // compte comme preuve de présence, pas seulement
-                    // l'ouverture d'Oblivion elle-même — sinon utiliser le
-                    // téléphone normalement toute la journée sans jamais
-                    // ouvrir l'app ferait quand même courir le compte à
-                    // rebours vers un wipe.
-                    try {
-                        deadmanConfigStore.touchCheckIn()
-                    } catch (t: Throwable) {
-                        SecLog.e(TAG, "touchCheckIn from USER_PRESENT threw", t)
-                    }
+                    restartInactivityCountdown()
                 }
             }
         }
@@ -86,20 +75,19 @@ class GuardAccessibilityService : AccessibilityService() {
 
     override fun onCreate() {
         super.onCreate()
-        SecLog.d(TAG, "Service onCreate")
+        OLog.event(Feature.GUARD, "Wächter-Dienst startet · ${DeviceState.describe(this)}")
         keyguardManager = getSystemService(KeyguardManager::class.java)
         registerReceiver(
-            lockReceiver,
+            screenReceiver,
             IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_USER_PRESENT)
             },
         )
 
-        // Observer les changements de config en direct : si l'utilisateur
-        // modifie la config depuis l'UI, le service réagit sans redémarrer.
+        // React to settings changes live: no restart needed after the user edits them.
         configJob = store.config
-            .onEach { rebuildDetectors(it) }
+            .onEach { applyConfig(it) }
             .launchIn(scope)
     }
 
@@ -109,139 +97,123 @@ class GuardAccessibilityService : AccessibilityService() {
             it.eventTypes =
                 AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED or
                     AccessibilityEvent.TYPE_VIEW_CLICKED or
-                    AccessibilityEvent.TYPE_VIEW_LONG_CLICKED or
-                    AccessibilityEvent.TYPE_ANNOUNCEMENT or
-                    AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                    AccessibilityEvent.TYPE_VIEW_LONG_CLICKED
             it.flags =
                 AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
                     AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
-            it.notificationTimeout = 100L
+            // Must stay 0: a higher value merges key presses typed faster than it,
+            // and a dropped character means a missed duress code.
+            it.notificationTimeout = 0L
             it.feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
+            // Only SystemUI (the lock screen). The guard must never see events of
+            // the user's other apps: this is a privacy boundary, not an optimisation.
             it.packageNames = arrayOf(SYSTEMUI_PACKAGE)
         }
-        SecLog.d(TAG, "Service connected. Listening to $SYSTEMUI_PACKAGE")
+        OLog.event(Feature.GUARD, "Wächter-Dienst verbunden, beobachtet nur den Sperrbildschirm")
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        SecLog.d(TAG, "Service onDestroy")
+        OLog.warn(Feature.GUARD, "Wächter-Dienst wurde beendet: der Wächter ist inaktiv, bis er wieder läuft")
         configJob?.cancel()
         scope.cancel()
-        runCatching { unregisterReceiver(lockReceiver) }
+        runCatching { unregisterReceiver(screenReceiver) }
     }
 
     override fun onInterrupt() {}
 
+    override fun onUnbind(intent: Intent?): Boolean {
+        OLog.warn(Feature.GUARD, "Bedienungshilfe wurde ausgeschaltet oder vom System beendet: der Wächter ist inaktiv")
+        return super.onUnbind(intent)
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null) return
-        if (!masterEnabled) return
-        // Ne scruter que pendant le lockscreen.
+        if (event == null || !guardActive) return
+
+        // Only the lock screen counts. Once the phone is unlocked nothing is read.
         if (keyguardManager?.isDeviceLocked != true) {
             detectors.forEach(GuardDetector::reset)
             return
         }
-        // Filtrer par package source.
-        val pkg = event.packageName?.toString()
-        if (pkg != null && pkg != SYSTEMUI_PACKAGE) return
+        val sourcePackage = event.packageName?.toString()
+        if (sourcePackage != null && sourcePackage != SYSTEMUI_PACKAGE) return
+
+        sessionEvents++
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) sessionKeyClicks++
 
         for (detector in detectors) {
+            // One detector failing must not take the other down: they are
+            // independent triggers.
             val matched = runCatching { detector.onEvent(event) }
-                .onFailure { SecLog.e(TAG, "Detector ${detector.name} threw", it) }
+                .onFailure { OLog.error(Feature.GUARD, "${detector.name}: Fehler bei der Erkennung", it) }
                 .getOrDefault(false)
             if (matched) {
-                SecLog.d(TAG, "DETECTOR MATCH: ${detector.name} → wipe")
-                wipeGateway.wipeNow()
-                // Reset tous les détecteurs pour éviter qu'un second match
-                // reparte — même si le wipe est irréversible, au cas où
-                // le système l'ignorerait pour une raison quelconque.
-                detectors.forEach(GuardDetector::reset)
+                onDuressCodeTyped(detector)
                 return
             }
         }
     }
 
+    private fun onDuressCodeTyped(detector: GuardDetector) {
+        OLog.triggered(Feature.GUARD, "${detector.name} auf dem Sperrbildschirm eingegeben · ${DeviceState.describe(this)}")
+        OLog.decideWipe(Feature.GUARD, detector.name)
+        wipeGateway.wipeNow(reason = detector.name)
+        // Reset so that a second match cannot fire again, in case the system
+        // ignored the (irreversible) wipe for some reason.
+        detectors.forEach(GuardDetector::reset)
+    }
+
     /**
-     * Reconstruit la liste des détecteurs actifs en fonction de [config].
+     * Inactivity Wipe: any real unlock of the phone counts as proof that the
+     * owner is present, not only opening Oblivion itself. Otherwise using the
+     * phone all day without opening the app would still run the countdown.
      */
-    private fun rebuildDetectors(config: GuardConfig) {
-        masterEnabled = config.masterEnabled && config.hasAnyDetectorEnabled()
+    private fun restartInactivityCountdown() {
+        try {
+            deadmanConfigStore.restartCountdown(reason = "Handy entsperrt")
+            DeadmanScheduler.reschedule(applicationContext, reason = "Handy entsperrt")
+        } catch (t: Throwable) {
+            OLog.error(Feature.DEADMAN, "Countdown konnte beim Entsperren nicht neu gestartet werden", t)
+        }
+    }
+
+    private fun applyConfig(config: GuardConfig) {
         val next = mutableListOf<GuardDetector>()
         if (config.masterEnabled) {
-            if (config.typeAEnabled && config.typeAHash.isNotEmpty()) {
-                next += TypeADetector(config.typeAHash, config.typeASalt)
+            if (config.pin.active) {
+                next += PinDetector(config.pin.hash, config.pin.salt, config.pin.length)
             }
-            if (config.typeBEnabled && config.typeBLength >= GuardConfig.MIN_TRAP_LENGTH) {
-                next += TypeBDetector(config.typeBLength)
-            }
-            if (config.emergencyEnabled && config.emergencyHash.isNotEmpty()) {
-                next += EmergencyDetector(config.emergencyHash, config.emergencySalt)
+            if (config.password.active) {
+                next += PasswordDetector(
+                    config.password.hash,
+                    config.password.salt,
+                    config.password.length,
+                    config.password.prefixHash,
+                )
             }
         }
         detectors = next
+        guardActive = next.isNotEmpty()
 
-        // "Failed attempts" est géré par le système via DPM, pas par un
-        // AccessibilityDetector — on configure le seuil natif.
-        val wipeThreshold = if (config.masterEnabled &&
-            config.failedAttemptsEnabled &&
-            config.failedAttemptsThreshold >= GuardConfig.MIN_FAILED_ATTEMPTS
-        ) config.failedAttemptsThreshold else 0
-        wipeGateway.setMaxFailedAttemptsForWipe(wipeThreshold)
-
-        // ── Mise à jour du flag "armed" pour la détection de révocation ──
-        // Si l'utilisateur active masterEnabled et que le service est
-        // connecté (on est ici donc c'est le cas), on persiste le fait
-        // que le garde est armé. Toute désactivation future du service
-        // hors de l'app sera interprétée comme une révocation → wipe.
-        if (config.masterEnabled) {
-            store.markArmed()
+        if (next.isNotEmpty()) {
+            OLog.ready(Feature.GUARD, "Aktiv: ${next.joinToString(", ") { it.name }}")
         } else {
-            // L'utilisateur a désactivé le garde depuis l'app → désarmement
-            // légitime. On remet le flag à false pour éviter un faux positif.
-            store.markDisarmed()
+            OLog.notReady(Feature.GUARD, "Nichts aktiv (Hauptschalter aus oder kein Code eingestellt)")
         }
-
-        SecLog.d(
-            TAG,
-            "Rebuilt detectors: masterEnabled=$masterEnabled, " +
-                "active=${next.map { it.name }}, " +
-                "dpmFailedThreshold=$wipeThreshold, " +
-                "armed=${store.isArmed()}",
-        )
     }
 
-    /**
-     * Appelé quand le service est "unbound" par le système.
-     *
-     * Principaux scénarios :
-     *  - **Révocation** : l'utilisateur (ou un attaquant) a désactivé le
-     *    service d'accessibilité Oblivion via *Paramètres → Accessibilité*.
-     *    Dans ce cas, si `masterEnabled` est encore `true` ET qu'on était
-     *    armé, on déclenche un wipe immédiat — l'attaquant ne doit pas
-     *    pouvoir neutraliser le garde sans conséquence.
-     *  - **Mise à jour / reboot de l'app** : onUnbind peut être appelé
-     *    lors d'un update. Dans ce cas la détection externe (MainActivity
-     *    onResume via GuardRevocationDetector) prend le relais — si on
-     *    est vraiment révoqué le wipe partira à la prochaine ouverture.
-     *  - **Low memory** : le système peut tuer un accessibility service
-     *    en cas de pression mémoire extrême (rare). Ici on se contente de
-     *    vérifier l'état effectif via Settings.Secure — si le service est
-     *    marqué enabled mais just tué, pas de wipe.
-     *
-     * On délègue à [GuardRevocationDetector] qui fait la vérification
-     * complète (masterEnabled + armed + service effectivement disabled).
-     */
-    override fun onUnbind(intent: Intent?): Boolean {
-        SecLog.w(TAG, "onUnbind called — checking for revocation")
-        try {
-            revocationDetector.checkAndWipeIfRevoked(applicationContext)
-        } catch (t: Throwable) {
-            SecLog.e(TAG, "Revocation check failed in onUnbind", t)
+    private fun logSession(why: String) {
+        if (sessionEvents > 0) {
+            OLog.event(
+                Feature.GUARD,
+                "Sperrbildschirm-Sitzung zu Ende ($why): $sessionEvents Eingaben gesehen, davon $sessionKeyClicks Tasten",
+            )
         }
-        return super.onUnbind(intent)
+        sessionEvents = 0
+        sessionKeyClicks = 0
     }
 
     private companion object {
-        private const val TAG = "GuardAccessibility"
         private const val SYSTEMUI_PACKAGE = "com.android.systemui"
     }
 }
