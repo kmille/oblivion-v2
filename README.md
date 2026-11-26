@@ -7,19 +7,40 @@
 **Anti-forensic duress-wipe system for Android**
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-red.svg)](LICENSE)
-[![Android: 10+](https://img.shields.io/badge/Android-10%20→%2014+-green.svg)]()
+[![Android: 8.0+](https://img.shields.io/badge/Android-8.0%20→%2014+-green.svg)]()
 [![Offline](https://img.shields.io/badge/100%25-offline-blue.svg)]()
 [![Telemetry: 0](https://img.shields.io/badge/Telemetry-0-black.svg)]()
 
-*When someone gets their hands on your phone, you decide what stays — and what disappears.*
+*Independent triggers that factory-reset your phone when you can no longer protect it yourself.*
 
-[Documentation française](docs/README.fr.md) · [Security policy](SECURITY.md) · [Known limitations](#known-limitations)
+[Deutsche Anleitung & FAQ](docs/FAQ.de.md) · [Testing](docs/TESTING.md) · [Security policy](SECURITY.md) · [Known limitations](#known-limitations)
 
 </div>
 
 ---
 
-I forked this. I wanted to fix [this bug](https://github.com/lethe-labs/oblivion-v2/issues/1).
+This is a fork of [lethe-labs/oblivion-v2](https://github.com/lethe-labs/oblivion-v2). It started
+with a fix for [this bug](https://github.com/lethe-labs/oblivion-v2/issues/1) and grew into a
+reduced, hardened version.
+
+## What is different in this fork
+
+- **Three triggers only**: Guard (duress PIN, duress password), Inactivity Wipe, Scheduled Wipe.
+  SMS, USB kill, voice wipe, decoy mode, the "length trap" and "wipe after N wrong entries" are
+  removed. Each of them could wipe a phone by accident or needed permissions that did not pay off.
+- **Never wipes because something was switched off.** Removing the device admin, switching off
+  the accessibility service or a settings read error only disables the triggers. Earlier code
+  wiped in those cases.
+- **Accidental-wipe guards**: a duress code that would fire while you type your real PIN or
+  password is refused when saving; an interval change can no longer expire a running countdown;
+  Inactivity and Scheduled Wipe ask for confirmation; alarms are re-checked against the stored
+  settings before wiping.
+- **Works in every state**: settings and receivers are Direct-Boot aware (Before First Unlock),
+  exact alarms with a fallback (battery saver / Doze), timers are set again after a restart or an
+  app update.
+- **German by default**, English and French included (switch on the dashboard).
+- **A readable log and a test mode** (debug builds): see [docs/TESTING.md](docs/TESTING.md).
+- **Screen capture is allowed** (no `FLAG_SECURE`), so demos with scrcpy work. See *Known limitations*.
 
 # How does it look like?
 
@@ -93,8 +114,6 @@ find "$WORKDIR/app/build/outputs/apk" -name "*.apk"
 
 Just run `./build.sh`.
 
-# This is the upstream docs
-
 ## Intended audience
 
 Oblivion is a defensive anti-forensic system designed to protect personal data
@@ -106,7 +125,7 @@ data sovereignty**, including:
 - Whistleblowers protecting source identity
 - Survivors of domestic violence and stalking
 - Security researchers studying duress-resistance systems
-- Privacy-conscious individuals who need provable data sovereignty
+- Privacy-conscious individuals with a concrete threat model
 
 This software is provided under the **GNU Affero General Public License v3.0**.
 Misuse for the destruction of evidence in lawful criminal proceedings is
@@ -114,190 +133,97 @@ illegal under most jurisdictions and is not endorsed by the maintainers.
 
 ---
 
-## How it works
 
-Oblivion provides **seven independent triggers**. Each can be activated and
-configured separately. Any one of them, when fired, will execute a full
-factory reset via the native Android `DevicePolicyManager.wipeData()` API.
+## What it does
 
-| # | Trigger | Mechanism |
-|---|---|---|
-| 1 | **Guard — Lockscreen** | Distress PIN, length-trap, or N failed attempts (via `AccessibilityService`) |
-| 2 | **USB Kill** | USB/charger connection while locked → countdown → wipe |
-| 3 | **SMS Wipe** | Authorized number + secret keyword via `BroadcastReceiver` |
-| 4 | **Voice Wipe** | Offline keyphrase recognition (Vosk · FR + EN models bundled) |
-| 5 | **Dead Man's Switch** | Auto-wipe if no biometric check-in within N hours/days |
-| 6 | **Scheduled Wipe** | Exact `AlarmManager`, reboot-resistant |
-| 7 | **Decoy Mode** | Decoy PIN → fake "System Update" full-screen page while wipe runs silently behind |
+Every trigger ends in one place, `WipeGateway.wipeNow()`, which calls the native
+`DevicePolicyManager.wipeData()` (a factory reset, silent on Android 10+).
 
-All triggers run in parallel. Disarming any trigger requires biometric
-authentication. The application has **no `INTERNET` permission** declared and
-is technically incapable of network communication.
-
----
-
-## Security stack
-
-| Component | Implementation |
+| Trigger | How it fires |
 |---|---|
-| Encryption | AES-256-GCM via `EncryptedSharedPreferences` |
-| Master key | Hardware-backed Android Keystore |
-| PIN hash | SHA-256 + 32-byte random salt |
-| PIN comparison | Timing-safe (side-channel resistant) |
-| Wipe mechanism | `DevicePolicyManager.wipeData()` (native Device Admin) |
-| Voice recognition | Vosk (offline, FR + EN small models bundled) |
-| Persistence | `WorkManager` + `AlarmManager` exact, reboot-resistant |
-| Min SDK | API 26 · Android 8.0 |
-| Target SDK | API 33 · intentional (API 34+ blocks `wipeData()` for non-DO apps) |
+| **Guard: duress PIN** | The digits typed on the lock screen's PIN pad end with the duress PIN (accessibility service watching SystemUI only) |
+| **Guard: duress password** *(experimental)* | A lock screen with a password and keyboard: the characters before the last one match, then any key follows. Needs Android's "Show passwords" setting |
+| **Inactivity Wipe** | The phone was not unlocked for the chosen time (1 hour to 60 days). An exact alarm fires at the deadline, a 15-minute job is the backup |
+| **Scheduled Wipe** | At a chosen date and time. Cancelling needs biometric confirmation |
 
-## Privacy guarantees
+All three keep working after a restart, before the first unlock, in Doze and in battery saver
+(see *Known limitations* for what no software can do).
 
-- No data is ever sent to a third-party server
-- Zero telemetry, zero analytics, no crash reporters
-- All secrets stored in `EncryptedSharedPreferences` (Tink/AES-256-GCM)
-- No persistent notifications at runtime (the decoy notification is intentional)
-- All triggers can be individually toggled and configured
-- Biometric authentication required to disarm any trigger
-- Full persistence across reboot and force-stop
-- Open-source, auditable, modifiable
+## Setup on a device
 
----
+Short version, full walkthrough in German in [docs/FAQ.de.md](docs/FAQ.de.md):
 
-## Build from source
+1. Install the APK and open Oblivion.
+2. Grant **device administrator** (the right to wipe) on the dashboard.
+3. For the Guard, switch on the **accessibility service** "Oblivion". On Android 13+, an app
+   installed outside the Play Store is greyed out there until you open *Settings, Apps,
+   Oblivion*, tap the menu (three dots) and choose **Allow restricted settings**.
+4. Exempt Oblivion from battery optimisation (the dashboard offers it).
+5. Configure the triggers. Test them with a **debug build and its test mode** before relying on them.
 
-### Prerequisites
+## Security notes
 
-- Android Studio **Hedgehog (2023.1.1)** or newer
-- JDK 17 (bundled with Android Studio)
-- Android SDK 34 installed
-- A device or emulator running **Android 10 or newer**
-
-### Build commands
-
-```bash
-git clone https://github.com/lethe-labs/oblivion.git
-cd oblivion
-./gradlew assembleRelease
-```
-
-Output APK: `app/build/outputs/apk/release/app-release.apk`
-
-### Signing your own release build
-
-Create a `keystore.properties` file at the project root:
-
-```properties
-storeFile=path/to/your.keystore
-storePassword=your-store-password
-keyAlias=your-key-alias
-keyPassword=your-key-password
-```
-
-This file is in `.gitignore` and **must never be committed**.
-
-### Vosk voice models
-
-The repository ships with the **French small model** (~40 MB) in
-`app/src/main/assets/model-fr/`. The English model directory exists but is
-empty — you must add the model yourself to enable English voice recognition.
-
-Download from <https://alphacephei.com/vosk/models>:
-
-- **FR**: `vosk-model-small-fr-pguyot`
-- **EN**: `vosk-model-small-en-us-0.15`
-
-Extract the ZIP and copy its contents into `app/src/main/assets/model-<lang>/`,
-matching the structure of the existing FR model (see
-`app/src/main/assets/model-en/README.md` for details).
-
-Both models are released under **Apache 2.0** — commercial use is permitted.
-
----
-
-## Setup on device
-
-1. Install the signed APK (accept "Install from unknown sources" prompt)
-2. Open Oblivion, set the master PIN
-3. **Enable Device Admin**: Settings → Security → Device admin apps → Oblivion
-4. **Enable Accessibility Service** (only if using Guard): Settings → Accessibility → Oblivion
-5. Grant the runtime permissions matching your chosen triggers
-6. Configure the triggers you want and arm them
-
-Total setup time: ~5 minutes.
-
----
+- **Storage**: settings live in device-protected, plain `SharedPreferences`. That is required to
+  work before the first unlock. They hold switches, timestamps and a salted PBKDF2-HMAC-SHA256
+  hash (100 000 iterations) of the duress codes, never a PIN or password in clear text. They are
+  not encrypted beyond Android's own file-based encryption. (The upstream README claims
+  `EncryptedSharedPreferences`; this fork does not use it, because it cannot be opened before the
+  first unlock.)
+- **No `INTERNET` permission.** Verify it in [`AndroidManifest.xml`](app/src/main/AndroidManifest.xml).
+- **Logging**: release builds write nothing except errors. Debug builds write a readable log
+  (never PINs, passwords or typed characters) to logcat (`adb logcat -s OBLIVION`) and a file.
+- **Target SDK 33 on purpose.** Since Android 14, `wipeData()` is refused for apps that target
+  API 34+ and are not Device Owner. Do not raise it without testing the wipe.
+- **UI lock**: the app itself sits behind a biometric / device-credential prompt (1-minute timeout).
 
 ## Known limitations
 
-Oblivion is built on standard Android APIs and respects the platform's
-constraints. The following limitations are known and documented:
-
-- **External SD card is not wiped.** `DevicePolicyManager.wipeData()` only
-  factory-resets internal storage. If your threat model includes external
-  storage, encrypt it separately.
-- **No protection against hot RAM extraction** on devices that are seized
-  while powered-on and unlocked. The wipe requires a triggered event.
-- **No protection against post-wipe forensic recovery** on unencrypted
-  devices or those with broken File-Based Encryption. Modern Android 10+
-  with FBE active makes recovery extremely difficult.
-- **The app icon remains visible** in the launcher. Use a custom launcher
-  to hide it if your threat model requires concealment.
-- **Voice recognition can fire accidentally** if the keyphrase is too
-  common. Choose 3–5 unusual words together. False-positive risk is real.
-- **WorkManager periodic minimum is 15 minutes.** The Dead Man's Switch
-  checks every 15 minutes; expect up to that delay between expiry and wipe.
-
----
+- **Nothing runs while the phone is powered off.** Someone who switches the phone off, or puts it
+  in a Faraday bag, before a trigger fires leaves only Android's own encryption.
+- **Force-stop.** Force-stopping the app (needs an unlocked phone) cancels its alarms until it is opened again.
+- **Phone makers' battery managers** (Xiaomi, Huawei, Samsung, Oppo ...) can kill background
+  work. Exempt the app from battery optimisation and test on your own device.
+- **Accessibility needs setup and is not Play-Store compatible.** Since Android 14 the lock
+  screen's PIN pad only reports to services declared as accessibility tools; Google Play reserves
+  that for real accessibility apps. Distribute outside Play (F-Droid, direct APK).
+- **"Enhanced PIN privacy"** (Pixel) hides key presses from the Guard. Switch it off.
+- **Choose a duress PIN that is not the ending of your real PIN.** The app asks for your real PIN
+  once when saving and refuses a dangerous choice. If you change your real PIN later, save the
+  duress PIN again.
+- **The duress password is experimental.** Android shows a typed character as a dot and makes it
+  readable only in the event of the next key press, so the **last character can never be read**.
+  The Guard therefore fires when all characters but the last match and any last key is typed. It
+  needs "Show passwords" and depends on the phone. A password saved by an older build must be
+  saved again.
+- **Clock changes.** Inactivity and Scheduled Wipe use the system clock. A clock set far
+  forward lets the countdown expire.
+- **Screen capture is allowed.** Screenshots, scrcpy and the app-switcher preview show the app.
+  To forbid it again, set `FLAG_SECURE` in `MainActivity.onCreate`.
+- **External SD cards are not wiped** (`wipeData()` resets internal storage only).
+- **A wipe is irreversible.** Test with the debug build's test mode first.
 
 ## Threat model
 
-Oblivion is designed to be effective against:
+Oblivion only helps if a trigger fires **before** the adversary controls the phone's power and
+connectivity. Within that window it is meant for seizure, theft or coercion where you can enter a
+duress code, or where the phone stays powered on and locked (Inactivity Wipe), or where you
+planned the time (Scheduled Wipe).
 
-- ✓ Unlawful device seizure (search, theft, coercion)
-- ✓ Offline forensic acquisition attempts (USB, JTAG via Cellebrite, GrayKey)
-- ✓ PIN-brute-force and shoulder-surfing attacks
-- ✓ Remote compromise scenarios where SMS authority is preserved
+It is **not** designed against: powered-off acquisition and hardware attacks (JTAG, chip-off);
+an adversary who powers the phone off or isolates it before a trigger fires; commercial forensic
+tools on an unlocked phone; kernel-level exploits; someone who watched you type your real PIN; or
+lawful seizure where you are legally compelled to unlock.
 
-Oblivion is **not** designed to defend against:
+## Versioning
 
-- ✗ State-actor-level adversaries with kernel-level exploits or hardware modification
-- ✗ Devices already unlocked and live in the adversary's hands
-- ✗ Pre-wipe network exfiltration by malware already installed
-- ✗ Lawful seizure where you are legally compelled to provide access
+The version is set by hand in `app/build.gradle` (`versionName` for people, `versionCode` as a
+whole number that must grow with every release installed over an older one), independent of git.
+It is shown at the bottom of the dashboard and written to the log at every app start.
 
----
+## Testing
 
-## Roadmap
-
-Future trigger candidates under consideration:
-
-- Shake / panic gesture trigger
-- Volume button combo trigger
-- Wi-Fi network-based smart logic (reduce false positives)
-- Geofence-based arm/disarm
-- NFC tag disarm
-- Stealth launcher (hide app icon)
-- Selective wipe (apps + photos instead of factory reset)
-- Multi-decoy modes (low battery, no signal, etc.)
-- Camera trap (front-camera photo on failed lockscreen attempt)
-- Pre-wipe encrypted "last message" via SMS
-
-Pull requests are welcome. Please open an issue first for discussion.
-
----
-
-## Contributing
-
-This project welcomes contributions from the privacy and security community.
-Please open an issue for discussion before submitting larger pull requests.
-
-By contributing, you agree to license your contribution under the same
-license as the project (AGPL-3.0-or-later).
-
-For security issues, please follow the [security disclosure policy](SECURITY.md)
-rather than opening a public issue.
-
----
+Unit tests (pure JVM): `./gradlew testDebugUnitTest`. For on-device tests without resetting the
+phone, use a debug build with test mode, see [docs/TESTING.md](docs/TESTING.md).
 
 ## License
 
@@ -307,6 +233,9 @@ or later** — see [LICENSE](LICENSE) for the full text.
 The AGPL ensures that any modified version of Oblivion, even when distributed
 over a network as a service, must remain free and open. This protects against
 proprietary forks that would erode trust in the underlying tool.
+
+The AGPL covers the code. The bundled Vosk models are separate works under
+their own licenses — see [Licensing](#licensing--read-this-before-redistributing).
 
 ```
 Oblivion V2 — Anti-forensic duress-wipe system for Android
@@ -325,17 +254,3 @@ GNU Affero General Public License for more details.
 
 ---
 
-## Contact
-
-- **GitHub**: <https://github.com/lethe-labs>
-- **Security**: see [SECURITY.md](SECURITY.md) for the PGP key and disclosure policy
-- **F-Droid**: submission planned
-
----
-
-<div align="center">
-
-*Aucune donnée ne quitte jamais l'appareil.*<br>
-*No data ever leaves the device.*
-
-</div>
