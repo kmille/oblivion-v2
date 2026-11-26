@@ -3,67 +3,27 @@ package oblivion.v2.core.deadman
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import dagger.hilt.EntryPoint
-import dagger.hilt.InstallIn
-import dagger.hilt.android.EntryPointAccessors
-import dagger.hilt.components.SingletonComponent
-import oblivion.v2.core.log.SecLog
+import oblivion.v2.core.boot.BootEvents
+import oblivion.v2.core.log.Feature
+import oblivion.v2.core.log.OLog
 
 /**
- * BOOT_COMPLETED / LOCKED_BOOT_COMPLETED receiver: re-arms the Dead Man's
- * Switch safety-net alarm after a reboot (AlarmManager loses its alarms
- * on restart). `directBootAware="true"`: runs even before the first
- * unlock, exactly like
- * [oblivion.v2.core.scheduled.ScheduledWipeBootReceiver].
+ * Sets the Inactivity Wipe up again after a restart or an app update.
  *
- * If the deadline (`lastCheckInMs + intervalMs`) has already passed by
- * boot time, fires the wipe immediately instead of re-arming.
+ * Alarms do not survive a restart, and they are dropped when the app is updated.
+ * directBootAware: it runs on LOCKED_BOOT_COMPLETED, i.e. before the first
+ * unlock. The time the phone was off still counts, because the deadline is an
+ * absolute wall-clock instant, not a countdown. A deadline that passed while the
+ * phone was off fires immediately (the alarm is armed in the past).
  */
 class DeadmanBootReceiver : BroadcastReceiver() {
-
-    @EntryPoint
-    @InstallIn(SingletonComponent::class)
-    interface DeadmanBootEntryPoint {
-        fun deadmanConfigStore(): DeadmanConfigStore
-    }
-
     override fun onReceive(context: Context, intent: Intent) {
-        val action = intent.action
-        SecLog.d(TAG, "onReceive action=$action")
-        if (action != Intent.ACTION_BOOT_COMPLETED &&
-            action != Intent.ACTION_LOCKED_BOOT_COMPLETED
-        ) return
-
+        val description = BootEvents.describe(intent.action) ?: return
+        OLog.event(Feature.DEADMAN, description)
         try {
-            val ep = EntryPointAccessors.fromApplication(
-                context.applicationContext,
-                DeadmanBootEntryPoint::class.java,
-            )
-            val cfg = ep.deadmanConfigStore().load()
-            if (!cfg.isReady()) {
-                SecLog.d(TAG, "Not ready (disabled or no check-in yet) — nothing to arm")
-                return
-            }
-
-            val targetMs = cfg.lastCheckInMs + cfg.intervalMs
-            val now = System.currentTimeMillis()
-            if (targetMs <= now) {
-                SecLog.e(TAG, "Deadline already passed — firing now")
-                val fireIntent = Intent(context, DeadmanAlarmReceiver::class.java).apply {
-                    this.action = DeadmanAlarmReceiver.ACTION_FIRE
-                    setPackage(context.packageName)
-                }
-                context.sendBroadcast(fireIntent)
-            } else {
-                SecLog.d(TAG, "Re-arming safety-net alarm for $targetMs")
-                DeadmanScheduler.armSafetyNet(context, targetMs)
-            }
+            DeadmanScheduler.reschedule(context.applicationContext, reason = description)
         } catch (t: Throwable) {
-            SecLog.e(TAG, "onReceive threw", t)
+            OLog.error(Feature.DEADMAN, "Neustart: Einrichtung fehlgeschlagen", t)
         }
-    }
-
-    companion object {
-        private const val TAG = "DeadmanBootReceiver"
     }
 }

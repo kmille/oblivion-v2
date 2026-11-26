@@ -7,19 +7,19 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
-import oblivion.v2.core.log.SecLog
+import oblivion.v2.core.log.Feature
+import oblivion.v2.core.log.LogText
+import oblivion.v2.core.log.OLog
 import oblivion.v2.core.wipe.WipeGateway
 
 /**
- * Worker périodique qui vérifie si l'échéance du Dead Man's Switch est
- * dépassée et déclenche le wipe si c'est le cas.
+ * Coarse safety net: about every 15 minutes it checks whether the Inactivity
+ * Wipe deadline has passed and wipes if so. The exact alarm ([DeadmanReceiver])
+ * is the primary mechanism; this worker only matters if a phone maker's battery
+ * manager killed that alarm. It also re-arms the alarm if it went missing.
  *
- * On utilise le pattern [EntryPoint] Hilt plutôt que `hilt-work` complet :
- * plus simple, moins de dépendances, et ici c'est le seul Worker de l'app.
- *
- * Silencieux : pas de notification, pas de retour visible à l'utilisateur.
- * L'utilisateur final (le détenteur du téléphone dans un scénario adverse)
- * ne doit pas savoir qu'un switch est en place.
+ * Silent: no notification. Uses the Hilt EntryPoint pattern instead of the full
+ * hilt-work integration.
  */
 class DeadmanWorker(
     appContext: Context,
@@ -35,48 +35,30 @@ class DeadmanWorker(
 
     override suspend fun doWork(): Result {
         return try {
-            val entryPoint = EntryPointAccessors.fromApplication(
-                applicationContext,
-                DeadmanEntryPoint::class.java,
-            )
-            val store = entryPoint.deadmanConfigStore()
-            val gateway = entryPoint.wipeGateway()
+            val entryPoint = EntryPointAccessors.fromApplication(applicationContext, DeadmanEntryPoint::class.java)
+            val config = entryPoint.deadmanConfigStore().load()
 
-            val cfg = store.load()
-            SecLog.d(TAG, "doWork() enabled=${cfg.enabled} ready=${cfg.isReady()} remainingMs=${cfg.remainingMs()}")
+            if (!config.isReady()) return Result.success()
 
-            if (!cfg.isReady()) {
-                // Nothing to do: switch disabled or no check-in yet.
+            OLog.event(Feature.DEADMAN, "Hintergrund-Prüfung: noch ${LogText.duration(config.remainingMs())} bis zur Frist")
+
+            if (!config.isExpired()) {
+                // Cheap self-healing: make sure the exact alarm is still set.
+                DeadmanScheduler.reschedule(applicationContext, reason = "Hintergrund-Prüfung")
                 return Result.success()
             }
 
-            // Refresh the Direct-Boot safety-net alarm (see
-            // DeadmanScheduler/DeadmanAlarmReceiver) so it stays aligned
-            // with the current check-in/interval. Done here rather than
-            // at every individual mutation (setEnabled/setInterval/
-            // touchCheckIn) to keep those call sites simple; max
-            // staleness 15 min, plenty given the switch's minimum
-            // interval is 1 hour.
-            DeadmanScheduler.armSafetyNet(applicationContext, cfg.lastCheckInMs + cfg.intervalMs)
-
-            if (cfg.isExpired()) {
-                if (!gateway.isAdminActive()) {
-                    SecLog.e(TAG, "Deadman expired but admin not active — cannot wipe")
-                    return Result.success()
-                }
-                SecLog.e(TAG, "Deadman EXPIRED → wipeNow()")
-                val r = gateway.wipeNow()
-                SecLog.e(TAG, "wipeNow() returned $r")
+            OLog.triggered(Feature.DEADMAN, "Hintergrund-Prüfung stellt fest: Frist ist abgelaufen")
+            if (!entryPoint.wipeGateway().isAdminActive()) {
+                OLog.decideKeep(Feature.DEADMAN, "Frist abgelaufen, aber der Geräteadmin fehlt – es kann nicht gelöscht werden", problem = true)
+                return Result.success()
             }
+            OLog.decideWipe(Feature.DEADMAN, "Frist abgelaufen (Hintergrund-Prüfung)")
+            entryPoint.wipeGateway().wipeNow(reason = "Inaktivitäts-Frist (Hintergrund-Prüfung)")
             Result.success()
         } catch (t: Throwable) {
-            SecLog.e(TAG, "DeadmanWorker threw", t)
-            // Retry pour ne pas rester silencieusement cassé.
+            OLog.error(Feature.DEADMAN, "Hintergrund-Prüfung fehlgeschlagen", t)
             Result.retry()
         }
-    }
-
-    companion object {
-        private const val TAG = "DeadmanWorker"
     }
 }

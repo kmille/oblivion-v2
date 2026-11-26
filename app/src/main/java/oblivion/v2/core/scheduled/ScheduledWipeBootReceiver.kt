@@ -7,19 +7,17 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
-import oblivion.v2.core.log.SecLog
+import oblivion.v2.core.boot.BootEvents
+import oblivion.v2.core.log.Feature
+import oblivion.v2.core.log.OLog
 
 /**
- * Receiver BOOT_COMPLETED : ré-arme l'alarme programmée après un reboot.
- *
- * AlarmManager perd ses alarmes quand l'appareil redémarre ; sans ce
- * receiver le wipe programmé serait silencieusement annulé.
- *
- * Si l'échéance est déjà dans le passé au moment du boot, on déclenche
- * le wipe immédiatement (sinon on arme pour la date future).
+ * Sets the Scheduled Wipe up again after a restart or an app update (alarms are
+ * forgotten in both cases). directBootAware: it runs on LOCKED_BOOT_COMPLETED,
+ * before the first unlock. If the planned time passed while the phone was off,
+ * the alarm is armed in the past and fires immediately.
  */
 class ScheduledWipeBootReceiver : BroadcastReceiver() {
-
     @EntryPoint
     @InstallIn(SingletonComponent::class)
     interface BootEntryPoint {
@@ -27,43 +25,13 @@ class ScheduledWipeBootReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        val action = intent.action
-        SecLog.d(TAG, "onReceive action=$action")
-        if (action != Intent.ACTION_BOOT_COMPLETED &&
-            action != Intent.ACTION_LOCKED_BOOT_COMPLETED
-        ) return
-
+        val description = BootEvents.describe(intent.action) ?: return
+        OLog.event(Feature.SCHEDULED, description)
         try {
-            val ep = EntryPointAccessors.fromApplication(
-                context.applicationContext,
-                BootEntryPoint::class.java,
-            )
-            val cfg = ep.scheduledWipeStore().load()
-            if (!cfg.enabled || cfg.wipeAtMs <= 0L) {
-                SecLog.d(TAG, "No schedule to re-arm")
-                return
-            }
-
-            val now = System.currentTimeMillis()
-            if (cfg.wipeAtMs <= now) {
-                // Échéance passée pendant le reboot → déclencher maintenant
-                // via le receiver principal.
-                SecLog.e(TAG, "Schedule in the past — firing now")
-                val fireIntent = Intent(context, ScheduledWipeReceiver::class.java).apply {
-                    this.action = ScheduledWipeReceiver.ACTION_FIRE
-                    setPackage(context.packageName)
-                }
-                context.sendBroadcast(fireIntent)
-            } else {
-                SecLog.d(TAG, "Re-arming alarm for ${cfg.wipeAtMs}")
-                ScheduledWipeScheduler.arm(context, cfg.wipeAtMs)
-            }
+            val entryPoint = EntryPointAccessors.fromApplication(context.applicationContext, BootEntryPoint::class.java)
+            ScheduledWipeScheduler.rearmFromStore(context, entryPoint.scheduledWipeStore(), reason = description)
         } catch (t: Throwable) {
-            SecLog.e(TAG, "onReceive threw", t)
+            OLog.error(Feature.SCHEDULED, "Neustart: Einrichtung fehlgeschlagen", t)
         }
-    }
-
-    companion object {
-        private const val TAG = "ScheduledWipeBootReceiver"
     }
 }

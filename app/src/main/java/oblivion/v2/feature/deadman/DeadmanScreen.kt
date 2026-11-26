@@ -11,6 +11,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -21,8 +23,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,18 +40,13 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import oblivion.v2.R
-import java.util.concurrent.TimeUnit
+import oblivion.v2.ui.format.formatDateTime
+import oblivion.v2.ui.format.formatDuration
 
 /**
- * Écran de configuration du Dead Man's Switch.
- *
- * L'utilisateur choisit :
- *  - l'unité (heures ou jours) via deux FilterChip
- *  - la valeur via un champ numérique
- *  - le master switch (ON/OFF)
- *
- * Le bouton "Check-in maintenant" permet une remise à zéro manuelle.
- * Tout fonctionne en silence : aucune notification, aucun retour visible.
+ * Inactivity Wipe. Workflow: (1) enter the time, (2) press "activate" and
+ * confirm. Nothing is applied while typing; the countdown only starts with the
+ * confirmed button press (see [DeadmanViewModel.activate]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,19 +57,13 @@ fun DeadmanScreen(
     val config by vm.config.collectAsStateWithLifecycle()
     val adminActive = vm.isAdminActive()
 
-    // L'unité choisie localement.  On devine l'unité d'après l'intervalle
-    // courant : si divisible par 24h, on affiche en jours, sinon en heures.
-    val defaultUnit = remember(config.intervalMs) {
-        if (config.intervalMs % TimeUnit.DAYS.toMillis(1) == 0L) IntervalUnit.DAYS else IntervalUnit.HOURS
-    }
-    var unit by remember { mutableStateOf(defaultUnit) }
-    var valueText by remember(config.intervalMs, unit) {
-        val v = when (unit) {
-            IntervalUnit.HOURS -> vm.intervalAsHours(config)
-            IntervalUnit.DAYS -> vm.intervalAsDays(config)
-        }
-        mutableStateOf(v.toString())
-    }
+    // What the user is typing. Not applied to anything until confirmed.
+    val initial = remember { vm.initialDraft(config) }
+    var unit by remember { mutableStateOf(initial.first) }
+    var valueText by remember { mutableStateOf(initial.second.toString()) }
+    var showConfirm by remember { mutableStateOf(false) }
+
+    val draftMillis = vm.intervalMillis(unit, valueText.toLongOrNull())
 
     Scaffold(
         topBar = {
@@ -80,10 +71,7 @@ fun DeadmanScreen(
                 title = { Text(text = stringResource(R.string.deadman_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = null,
-                        )
+                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                     }
                 },
             )
@@ -97,50 +85,56 @@ fun DeadmanScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (!adminActive) {
-                AdminRequiredCard()
-            }
-
-            MasterCard(
-                enabled = config.enabled,
-                canToggle = true,
-                onToggle = vm::setEnabled,
-            )
+            if (!adminActive) AdminRequiredCard()
 
             IntervalCard(
                 unit = unit,
                 valueText = valueText,
+                draftMillis = draftMillis,
                 onUnitChange = { newUnit ->
                     unit = newUnit
-                    // Recalcule le texte pour la nouvelle unité.
-                    valueText = when (newUnit) {
-                        IntervalUnit.HOURS -> vm.intervalAsHours(config).toString()
-                        IntervalUnit.DAYS -> vm.intervalAsDays(config).toString()
-                    }
+                    valueText = vm.valueFor(newUnit, config).toString()
                 },
-                onValueChange = { newText ->
-                    valueText = newText
-                    val parsed = newText.toLongOrNull() ?: return@IntervalCard
-                    when (unit) {
-                        IntervalUnit.HOURS -> vm.setIntervalHours(parsed)
-                        IntervalUnit.DAYS -> vm.setIntervalDays(parsed)
-                    }
-                },
+                onValueChange = { valueText = it },
+            )
+
+            ActionCard(
+                enabled = config.enabled,
+                canActivate = adminActive && draftMillis != null,
+                intervalChanged = draftMillis != null && draftMillis != config.intervalMs,
+                onActivate = { showConfirm = true },
+                onDeactivate = vm::deactivate,
             )
 
             StatusCard(
                 enabled = config.enabled,
-                lastCheckInMs = config.lastCheckInMs,
+                lastUnlockMs = config.lastUnlockMs,
+                deadlineMs = config.deadlineMs,
                 remainingMs = config.remainingMs(),
-                onCheckInNow = vm::checkInNow,
             )
 
             RulesCard()
         }
     }
-}
 
-private enum class IntervalUnit { HOURS, DAYS }
+    if (showConfirm && draftMillis != null) {
+        val deadline = formatDateTime(System.currentTimeMillis() + draftMillis)
+        AlertDialog(
+            onDismissRequest = { showConfirm = false },
+            title = { Text(stringResource(R.string.deadman_confirm_title)) },
+            text = { Text(stringResource(R.string.deadman_confirm_body, deadline)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showConfirm = false
+                    vm.activate(draftMillis)
+                }) { Text(stringResource(R.string.deadman_confirm_yes)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirm = false }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
+    }
+}
 
 @Composable
 private fun AdminRequiredCard() {
@@ -164,40 +158,10 @@ private fun AdminRequiredCard() {
 }
 
 @Composable
-private fun MasterCard(
-    enabled: Boolean,
-    canToggle: Boolean,
-    onToggle: (Boolean) -> Unit,
-) {
-    Card {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.deadman_master_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                Switch(
-                    checked = enabled,
-                    enabled = canToggle,
-                    onCheckedChange = onToggle,
-                )
-            }
-            Text(
-                text = stringResource(R.string.deadman_master_desc),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-    }
-}
-
-@Composable
 private fun IntervalCard(
     unit: IntervalUnit,
     valueText: String,
+    draftMillis: Long?,
     onUnitChange: (IntervalUnit) -> Unit,
     onValueChange: (String) -> Unit,
 ) {
@@ -231,19 +195,79 @@ private fun IntervalCard(
             }
             OutlinedTextField(
                 value = valueText,
-                onValueChange = { new -> onValueChange(new.filter { it.isDigit() }) },
+                onValueChange = { onValueChange(it.filter(Char::isDigit).take(5)) },
                 label = {
                     Text(
-                        text = when (unit) {
-                            IntervalUnit.HOURS -> stringResource(R.string.deadman_value_hours_label)
-                            IntervalUnit.DAYS -> stringResource(R.string.deadman_value_days_label)
-                        }
+                        text = stringResource(
+                            if (unit == IntervalUnit.HOURS) R.string.deadman_value_hours_label
+                            else R.string.deadman_value_days_label,
+                        ),
                     )
                 },
+                isError = draftMillis == null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (draftMillis == null) {
+                Text(
+                    text = stringResource(R.string.deadman_invalid),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            } else {
+                Text(
+                    text = stringResource(
+                        R.string.deadman_preview,
+                        formatDateTime(System.currentTimeMillis() + draftMillis),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionCard(
+    enabled: Boolean,
+    canActivate: Boolean,
+    intervalChanged: Boolean,
+    onActivate: () -> Unit,
+    onDeactivate: () -> Unit,
+) {
+    Card {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.deadman_master_desc),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (!enabled) {
+                Button(
+                    onClick = onActivate,
+                    enabled = canActivate,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(text = stringResource(R.string.deadman_activate))
+                }
+            } else {
+                OutlinedButton(
+                    onClick = onActivate,
+                    enabled = canActivate && intervalChanged,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(text = stringResource(R.string.deadman_apply))
+                }
+                OutlinedButton(
+                    onClick = onDeactivate,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(text = stringResource(R.string.deadman_deactivate))
+                }
+            }
         }
     }
 }
@@ -251,9 +275,9 @@ private fun IntervalCard(
 @Composable
 private fun StatusCard(
     enabled: Boolean,
-    lastCheckInMs: Long,
+    lastUnlockMs: Long,
+    deadlineMs: Long,
     remainingMs: Long,
-    onCheckInNow: () -> Unit,
 ) {
     Card {
         Column(
@@ -270,31 +294,20 @@ private fun StatusCard(
                     style = MaterialTheme.typography.bodySmall,
                 )
             } else {
-                val lastText = if (lastCheckInMs == 0L) {
-                    stringResource(R.string.deadman_status_no_checkin)
-                } else {
-                    stringResource(R.string.deadman_status_last_checkin, formatAbsolute(lastCheckInMs))
-                }
-                Text(text = lastText, style = MaterialTheme.typography.bodySmall)
-
-                val remainingText = if (remainingMs <= 0) {
-                    stringResource(R.string.deadman_status_expired)
-                } else {
-                    stringResource(R.string.deadman_status_remaining, formatDuration(remainingMs))
-                }
                 Text(
-                    text = remainingText,
+                    text = stringResource(R.string.deadman_status_last_unlock, formatDateTime(lastUnlockMs)),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    text = stringResource(R.string.deadman_status_deadline, formatDateTime(deadlineMs)),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    text = if (remainingMs <= 0) stringResource(R.string.deadman_status_expired)
+                    else stringResource(R.string.deadman_status_remaining, formatDuration(remainingMs)),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                 )
-            }
-            Divider()
-            OutlinedButton(
-                modifier = Modifier.fillMaxWidth(),
-                enabled = enabled,
-                onClick = onCheckInNow,
-            ) {
-                Text(text = stringResource(R.string.deadman_checkin_now))
             }
         }
     }
@@ -318,24 +331,5 @@ private fun RulesCard() {
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-    }
-}
-
-// ── Formatage ─────────────────────────────────────────────────────────
-
-private fun formatAbsolute(ms: Long): String {
-    val fmt = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault())
-    return fmt.format(java.util.Date(ms))
-}
-
-private fun formatDuration(ms: Long): String {
-    val totalMinutes = TimeUnit.MILLISECONDS.toMinutes(ms)
-    val days = totalMinutes / (60 * 24)
-    val hours = (totalMinutes / 60) % 24
-    val minutes = totalMinutes % 60
-    return when {
-        days > 0 -> "${days}j ${hours}h ${minutes}m"
-        hours > 0 -> "${hours}h ${minutes}m"
-        else -> "${minutes}m"
     }
 }

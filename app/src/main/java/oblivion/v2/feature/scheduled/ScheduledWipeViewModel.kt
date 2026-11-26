@@ -4,47 +4,35 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.StateFlow
+import oblivion.v2.core.alarm.AlarmArmer
 import oblivion.v2.core.scheduled.ScheduledWipeConfig
 import oblivion.v2.core.scheduled.ScheduledWipeScheduler
 import oblivion.v2.core.scheduled.ScheduledWipeStore
 import oblivion.v2.core.wipe.WipeGateway
 import javax.inject.Inject
 
-/**
- * ViewModel du Wipe Programmé.
- *
- * L'arm/désarm s'exécute en silence : aucune pré-alerte ni notification.
- * L'annulation (désarm) est protégée par biométrie côté UI.
- */
 @HiltViewModel
 class ScheduledWipeViewModel @Inject constructor(
     app: Application,
     private val store: ScheduledWipeStore,
     private val wipeGateway: WipeGateway,
 ) : AndroidViewModel(app) {
-
     val config: StateFlow<ScheduledWipeConfig> = store.config
 
     fun isAdminActive(): Boolean = wipeGateway.isAdminActive()
 
-    fun canScheduleExactAlarms(): Boolean =
-        ScheduledWipeScheduler.canScheduleExactAlarms(getApplication())
+    fun canScheduleExactAlarms(): Boolean = AlarmArmer.canScheduleExact(getApplication())
 
-    /** Arme l'alarme pour l'instant absolu [wipeAtMs]. Appelé depuis l'UI. */
+    /** Plans the wipe. Refused without the device-admin right or for a time in the past. */
     fun arm(wipeAtMs: Long) {
-        if (wipeAtMs <= System.currentTimeMillis()) return
-        val ctx = getApplication<Application>()
+        if (wipeAtMs <= System.currentTimeMillis() || !isAdminActive()) return
         store.saveArmed(wipeAtMs)
-        ScheduledWipeScheduler.arm(ctx, wipeAtMs)
+        ScheduledWipeScheduler.arm(getApplication(), wipeAtMs)
     }
 
-    /**
-     * Désarme l'alarme.  **À N'APPELER QU'APRÈS AUTH BIOMÉTRIQUE RÉUSSIE.**
-     * La couche UI doit garantir ce prérequis.
-     */
+    /** Cancels the plan. The screen only calls this after a successful biometric / PIN check. */
     fun disarmAfterAuth() {
-        val ctx = getApplication<Application>()
-        ScheduledWipeScheduler.cancel(ctx)
+        ScheduledWipeScheduler.cancel(getApplication())
         store.clear()
     }
 }

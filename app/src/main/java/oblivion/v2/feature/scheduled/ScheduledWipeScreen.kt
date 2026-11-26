@@ -3,6 +3,7 @@ package oblivion.v2.feature.scheduled
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Divider
@@ -25,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,16 +45,11 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import oblivion.v2.R
 import oblivion.v2.core.auth.BiometricAuthenticator
+import oblivion.v2.ui.format.formatDateTime
+import oblivion.v2.ui.format.formatDuration
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
-/**
- * Écran de configuration du Wipe Programmé.
- *
- * - Deux DatePicker/TimePicker natifs pour choisir date + heure.
- * - Bouton "Armer" : enregistre et programme l'alarme (silencieusement).
- * - Bouton "Désarmer" : exige une auth biométrique avant de pouvoir annuler.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScheduledWipeScreen(
@@ -63,10 +61,10 @@ fun ScheduledWipeScreen(
     val ctx = LocalContext.current
     val canExact = vm.canScheduleExactAlarms()
 
-    // Sélection locale (défaut : dans 24 h).
     var selectedMs by remember {
         mutableStateOf(System.currentTimeMillis() + TimeUnit.HOURS.toMillis(24))
     }
+    var showConfirm by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -101,9 +99,10 @@ fun ScheduledWipeScreen(
             if (!canExact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 ExactAlarmPermCard(onOpenSettings = {
                     val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                        data = Uri.parse("package:${ctx.packageName}")
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
-                    ctx.startActivity(intent)
+                    runCatching { ctx.startActivity(intent) }
                 })
             }
 
@@ -111,14 +110,13 @@ fun ScheduledWipeScreen(
                 ArmedCard(
                     wipeAtMs = config.wipeAtMs,
                     onDisarm = {
-                        // Annulation protégée par biométrie.
                         val activity = ctx as? FragmentActivity ?: return@ArmedCard
                         BiometricAuthenticator.authenticate(
                             activity = activity,
                             title = ctx.getString(R.string.scheduled_disarm_prompt_title),
                             subtitle = ctx.getString(R.string.scheduled_disarm_prompt_subtitle),
                             onSuccess = { vm.disarmAfterAuth() },
-                            onFailure = { _, _ -> /* silencieux */ },
+                            onFailure = { _, _ -> },
                         )
                     },
                 )
@@ -126,15 +124,37 @@ fun ScheduledWipeScreen(
                 ArmCard(
                     selectedMs = selectedMs,
                     onPickDateTime = { newMs -> selectedMs = newMs },
-                    canArm = canExact,
-                    onArm = { vm.arm(selectedMs) },
+                    // Needs the device-admin right, otherwise the wipe could never happen.
+                    // Without the exact-alarm permission an inexact alarm is used (see AlarmArmer).
+                    canArm = adminActive && selectedMs > System.currentTimeMillis() + MIN_LEAD_MS,
+                    onArm = { showConfirm = true },
                 )
             }
 
             RulesCard()
         }
     }
+
+    if (showConfirm) {
+        AlertDialog(
+            onDismissRequest = { showConfirm = false },
+            title = { Text(stringResource(R.string.scheduled_confirm_title)) },
+            text = { Text(stringResource(R.string.scheduled_confirm_body, formatDateTime(selectedMs))) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showConfirm = false
+                    vm.arm(selectedMs)
+                }) { Text(stringResource(R.string.scheduled_confirm_yes)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirm = false }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
+    }
 }
+
+/** A wipe planned for "in a few seconds" is almost certainly a mistake. */
+private const val MIN_LEAD_MS = 60_000L
 
 @Composable
 private fun WarnCard(title: String, body: String) {
@@ -203,7 +223,7 @@ private fun ArmCard(
                 style = MaterialTheme.typography.bodySmall,
             )
             Text(
-                text = stringResource(R.string.scheduled_arm_selected, formatAbsolute(selectedMs)),
+                text = stringResource(R.string.scheduled_arm_selected, formatDateTime(selectedMs)),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -258,7 +278,7 @@ private fun ArmCard(
             Divider()
             Button(
                 modifier = Modifier.fillMaxWidth(),
-                enabled = canArm && selectedMs > System.currentTimeMillis(),
+                enabled = canArm,
                 onClick = onArm,
             ) {
                 Text(text = stringResource(R.string.scheduled_arm_button))
@@ -284,7 +304,7 @@ private fun ArmedCard(
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = stringResource(R.string.scheduled_armed_at, formatAbsolute(wipeAtMs)),
+                text = stringResource(R.string.scheduled_armed_at, formatDateTime(wipeAtMs)),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -331,24 +351,5 @@ private fun RulesCard() {
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-    }
-}
-
-// ── Formatage ─────────────────────────────────────────────────────────
-
-private fun formatAbsolute(ms: Long): String {
-    val fmt = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.getDefault())
-    return fmt.format(java.util.Date(ms))
-}
-
-private fun formatDuration(ms: Long): String {
-    val totalMinutes = TimeUnit.MILLISECONDS.toMinutes(ms)
-    val days = totalMinutes / (60 * 24)
-    val hours = (totalMinutes / 60) % 24
-    val minutes = totalMinutes % 60
-    return when {
-        days > 0 -> "${days}j ${hours}h ${minutes}m"
-        hours > 0 -> "${hours}h ${minutes}m"
-        else -> "${minutes}m"
     }
 }

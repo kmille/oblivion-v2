@@ -1,65 +1,50 @@
 package oblivion.v2.core.scheduled
 
-import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.os.Build
-import oblivion.v2.core.log.SecLog
+import oblivion.v2.core.alarm.AlarmArmer
+import oblivion.v2.core.log.Feature
+import oblivion.v2.core.log.OLog
 
 /**
- * Helper autour de [AlarmManager] pour armer / désarmer l'alarme du
- * wipe programmé.
- *
- * Utilise `setExactAndAllowWhileIdle` — seul mode qui perce Doze pour
- * des échéances au-delà de quelques heures.  Sur Android 12+ exige la
- * permission `SCHEDULE_EXACT_ALARM` (runtime, non-dangereuse mais
- * soumise au toggle utilisateur dans Paramètres).
+ * Sets / removes the one-shot alarm of the Scheduled Wipe. The alarm survives
+ * Doze and battery saver (see [AlarmArmer]); it does NOT survive a restart or an
+ * app update by itself, which is why [ScheduledWipeBootReceiver] sets it again.
  */
 object ScheduledWipeScheduler {
-
-    private const val TAG = "ScheduledWipeScheduler"
     private const val REQUEST_CODE = 0xDEAD_C0DE.toInt()
 
-    fun canScheduleExactAlarms(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
-        val am = context.getSystemService(AlarmManager::class.java) ?: return false
-        return am.canScheduleExactAlarms()
-    }
-
-    /** Arme l'alarme au [wipeAtMs] absolu. */
     fun arm(context: Context, wipeAtMs: Long) {
-        try {
-            val am = context.getSystemService(AlarmManager::class.java) ?: run {
-                SecLog.e(TAG, "AlarmManager null")
-                return
-            }
-            val pi = buildPendingIntent(context)
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
-                SecLog.e(TAG, "canScheduleExactAlarms == false — arm() no-op")
-                return
-            }
-
-            am.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                wipeAtMs,
-                pi,
-            )
-            SecLog.d(TAG, "arm() scheduled for $wipeAtMs")
-        } catch (t: Throwable) {
-            SecLog.e(TAG, "arm() threw", t)
-        }
+        val appContext = context.applicationContext
+        AlarmArmer.arm(appContext, Feature.SCHEDULED, wipeAtMs, buildPendingIntent(appContext))
     }
 
     fun cancel(context: Context) {
-        try {
-            val am = context.getSystemService(AlarmManager::class.java) ?: return
-            val pi = buildPendingIntent(context)
-            am.cancel(pi)
-            SecLog.d(TAG, "cancel() done")
-        } catch (t: Throwable) {
-            SecLog.e(TAG, "cancel() threw", t)
+        val appContext = context.applicationContext
+        AlarmArmer.cancel(appContext, Feature.SCHEDULED, buildPendingIntent(appContext))
+    }
+
+    /**
+     * Brings the alarm in line with what is stored. Used after a restart, after
+     * an app update and at process start.
+     *
+     * @param reason who asked, in plain German (goes to the log)
+     * @param armOverdue when false (process start), a plan that is already in the
+     *        past is left alone, so an alarm that just woke the process does not
+     *        schedule itself again.
+     */
+    fun rearmFromStore(context: Context, store: ScheduledWipeStore, reason: String, armOverdue: Boolean = true) {
+        val config = store.load()
+        if (!config.isPlanned) {
+            OLog.notReady(Feature.SCHEDULED, "$reason: keine Löschung geplant")
+            return
+        }
+        val inFuture = config.wipeAtMs > System.currentTimeMillis()
+        if (inFuture || armOverdue) {
+            arm(context, config.wipeAtMs)
+        } else {
+            OLog.warn(Feature.SCHEDULED, "$reason: geplante Zeit ist schon vorbei; Wecker wird hier nicht neu gestellt")
         }
     }
 
@@ -68,7 +53,9 @@ object ScheduledWipeScheduler {
             action = ScheduledWipeReceiver.ACTION_FIRE
             setPackage(context.packageName)
         }
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        return PendingIntent.getBroadcast(context, REQUEST_CODE, intent, flags)
+        return PendingIntent.getBroadcast(
+            context, REQUEST_CODE, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 }

@@ -1,109 +1,125 @@
 package oblivion.v2.core.deadman
 
-import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.os.Build
+import android.os.UserManager
 import androidx.work.BackoffPolicy
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
-import oblivion.v2.core.log.SecLog
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import oblivion.v2.core.alarm.AlarmArmer
+import oblivion.v2.core.log.Feature
+import oblivion.v2.core.log.LogText
+import oblivion.v2.core.log.OLog
 import java.util.concurrent.TimeUnit
 
 /**
- * Schedules (or cancels) the periodic [DeadmanWorker] via WorkManager
- * (main mechanism, device unlocked/in use), plus a safety-net alarm
- * [armSafetyNet] via `AlarmManager` (complementary mechanism, the only
- * one that covers the "reboot then never unlocked again" window —
- * WorkManager doesn't run during Direct Boot).
+ * Schedules the Inactivity Wipe in two layers:
  *
- * WorkManager frequency: every 15 minutes — the minimum granularity
- * `PeriodicWorkRequest` offers. Fine since the switch's minimum interval
- * is 1 hour; [DeadmanWorker] refreshes the safety-net alarm on every
- * tick, so it stays at most 15 min "behind" a recent check-in or
- * interval change.
+ *  1. An EXACT alarm at the deadline (last unlock + interval). It makes the wipe
+ *     land on time and works in Doze, in battery-saver mode and before the first
+ *     unlock (the receivers are directBootAware, the settings live in
+ *     device-protected storage).
+ *  2. A periodic WorkManager job (every 15 min) as a coarse safety net for phone
+ *     makers that kill exact alarms. WorkManager does not run before the first
+ *     unlock; layer 1 covers that window.
+ *
+ * [reschedule] is the single entry point: it reads the current settings and sets
+ * up or removes both layers. Call it after every change and on restart / update.
  */
 object DeadmanScheduler {
-
-    private const val TAG = "DeadmanScheduler"
     private const val UNIQUE_WORK_NAME = "oblivion.deadman.periodic"
-    private const val SAFETY_NET_REQUEST_CODE = 0xDEAD_BEEF.toInt()
+    private const val REQUEST_CODE = 0x0DEA_D000
 
-    /** Schedules the job if [enabled] == true, cancels it otherwise. */
-    fun apply(context: Context, enabled: Boolean) {
-        if (enabled) schedule(context) else cancel(context)
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface DeadmanSchedulerEntryPoint {
+        fun deadmanConfigStore(): DeadmanConfigStore
     }
 
-    fun schedule(context: Context) {
-        try {
-            val req = PeriodicWorkRequestBuilder<DeadmanWorker>(15, TimeUnit.MINUTES)
-                .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
-                .build()
-
-            // KEEP: if a job is already scheduled, don't replace it.
-            // Avoids resetting the WorkManager counter every time the
-            // screen is opened.
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-                UNIQUE_WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
-                req,
-            )
-            SecLog.d(TAG, "schedule() enqueued (15-min periodic, KEEP policy)")
+    /**
+     * @param reason who asked, in plain German (goes to the log)
+     * @param armOverdue when false, a deadline that is already over is NOT armed
+     *        again. Used at process start so that an alarm which just woke the
+     *        process does not schedule itself a second time.
+     */
+    fun reschedule(context: Context, reason: String, armOverdue: Boolean = true) {
+        val appContext = context.applicationContext
+        val config = try {
+            EntryPointAccessors.fromApplication(appContext, DeadmanSchedulerEntryPoint::class.java)
+                .deadmanConfigStore()
+                .load()
         } catch (t: Throwable) {
-            SecLog.e(TAG, "schedule() threw", t)
+            OLog.error(Feature.DEADMAN, "Einstellungen konnten nicht gelesen werden ($reason)", t)
+            return
+        }
+
+        if (!config.isReady()) {
+            OLog.notReady(Feature.DEADMAN, "$reason: Schalter ist aus, kein Wecker nötig")
+            cancel(appContext)
+            return
+        }
+
+        OLog.event(
+            Feature.DEADMAN,
+            "$reason: Frist prüfen – Löschung am ${LogText.timeWithDistance(config.deadlineMs)}, wenn bis dahin nicht entsperrt wird",
+        )
+        scheduleWorker(appContext)
+        if (config.deadlineMs > System.currentTimeMillis() || armOverdue) {
+            AlarmArmer.arm(appContext, Feature.DEADMAN, config.deadlineMs, buildPendingIntent(appContext))
+        } else {
+            OLog.warn(Feature.DEADMAN, "Frist ist schon abgelaufen; Wecker wird hier nicht neu gestellt")
         }
     }
 
     fun cancel(context: Context) {
+        val appContext = context.applicationContext
+        AlarmArmer.cancel(appContext, Feature.DEADMAN, buildPendingIntent(appContext))
         try {
-            WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK_NAME)
-            cancelSafetyNet(context)
-            SecLog.d(TAG, "cancel() done")
+            WorkManager.getInstance(appContext).cancelUniqueWork(UNIQUE_WORK_NAME)
         } catch (t: Throwable) {
-            SecLog.e(TAG, "cancel() threw", t)
+            // Expected before the first unlock: WorkManager is not available yet.
+            OLog.event(Feature.DEADMAN, "Hintergrund-Prüfung konnte nicht entfernt werden (vor dem ersten Entsperren normal)")
         }
     }
 
-    /**
-     * Arms (or re-arms) the Direct-Boot-capable safety-net alarm for the
-     * absolute deadline [targetMs]. Called when the switch is enabled
-     * and on every [DeadmanWorker] tick to stay up to date.
-     */
-    fun armSafetyNet(context: Context, targetMs: Long) {
-        try {
-            val am = context.getSystemService(AlarmManager::class.java) ?: run {
-                SecLog.e(TAG, "armSafetyNet: AlarmManager null")
-                return
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
-                SecLog.e(TAG, "armSafetyNet: canScheduleExactAlarms == false — no-op")
-                return
-            }
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, targetMs, buildSafetyNetPendingIntent(context))
-            SecLog.d(TAG, "armSafetyNet() scheduled for $targetMs")
-        } catch (t: Throwable) {
-            SecLog.e(TAG, "armSafetyNet() threw", t)
-        }
-    }
-
-    fun cancelSafetyNet(context: Context) {
-        try {
-            val am = context.getSystemService(AlarmManager::class.java) ?: return
-            am.cancel(buildSafetyNetPendingIntent(context))
-            SecLog.d(TAG, "cancelSafetyNet() done")
-        } catch (t: Throwable) {
-            SecLog.e(TAG, "cancelSafetyNet() threw", t)
-        }
-    }
-
-    private fun buildSafetyNetPendingIntent(context: Context): PendingIntent {
-        val intent = Intent(context, DeadmanAlarmReceiver::class.java).apply {
-            action = DeadmanAlarmReceiver.ACTION_FIRE
+    private fun buildPendingIntent(context: Context): PendingIntent {
+        val intent = Intent(context, DeadmanReceiver::class.java).apply {
+            action = DeadmanReceiver.ACTION_FIRE
             setPackage(context.packageName)
         }
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        return PendingIntent.getBroadcast(context, SAFETY_NET_REQUEST_CODE, intent, flags)
+        return PendingIntent.getBroadcast(
+            context, REQUEST_CODE, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun scheduleWorker(context: Context) {
+        val unlocked = runCatching { context.getSystemService(UserManager::class.java)?.isUserUnlocked }
+            .getOrNull() != false
+        if (!unlocked) {
+            // Before the first unlock WorkManager cannot run yet; it is set up
+            // again by the BOOT_COMPLETED broadcast after the unlock.
+            OLog.event(Feature.DEADMAN, "Hintergrund-Prüfung noch nicht möglich (vor dem ersten Entsperren); der Wecker deckt diese Zeit ab")
+            return
+        }
+        try {
+            val request = PeriodicWorkRequestBuilder<DeadmanWorker>(15, TimeUnit.MINUTES)
+                .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
+                .build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                UNIQUE_WORK_NAME,
+                ExistingPeriodicWorkPolicy.KEEP,
+                request,
+            )
+            OLog.ready(Feature.DEADMAN, "Hintergrund-Prüfung alle 15 Min. eingerichtet (Absicherung zum Wecker)")
+        } catch (t: Throwable) {
+            OLog.error(Feature.DEADMAN, "Hintergrund-Prüfung konnte nicht eingerichtet werden", t)
+        }
     }
 }

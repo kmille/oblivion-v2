@@ -4,15 +4,13 @@ import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import oblivion.v2.core.log.Feature
+import oblivion.v2.core.log.LogText
+import oblivion.v2.core.log.OLog
 import oblivion.v2.core.log.SecLog
 import oblivion.v2.core.prefs.SecurePrefs
 
-/**
- * Persistance chiffrée de la config Wipe Programmé via
- * EncryptedSharedPreferences.  Expose un [StateFlow] pour l'UI.
- */
 class ScheduledWipeStore(private val securePrefs: SecurePrefs) {
-
     private val prefs get() = securePrefs.prefs
 
     private val _config = MutableStateFlow(load())
@@ -30,6 +28,7 @@ class ScheduledWipeStore(private val securePrefs: SecurePrefs) {
                 putLong(KEY_WIPE_AT_MS, wipeAtMs)
             }
             _config.value = load()
+            OLog.switchedOn(Feature.SCHEDULED, "Löschung geplant für ${LogText.timeWithDistance(wipeAtMs)}")
         } catch (t: Throwable) {
             SecLog.e(TAG, "saveArmed threw", t)
         }
@@ -42,12 +41,13 @@ class ScheduledWipeStore(private val securePrefs: SecurePrefs) {
                 putLong(KEY_WIPE_AT_MS, 0L)
             }
             _config.value = load()
+            OLog.switchedOff(Feature.SCHEDULED, "Plan gelöscht")
         } catch (t: Throwable) {
             SecLog.e(TAG, "clear threw", t)
         }
     }
 
-    companion object {
+    private companion object {
         private const val TAG = "ScheduledWipeStore"
         private const val KEY_ENABLED = "scheduled.enabled"
         private const val KEY_WIPE_AT_MS = "scheduled.wipe_at_ms"
